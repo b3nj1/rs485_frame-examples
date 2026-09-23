@@ -74,3 +74,5 @@ text_sensor:
   - platform: rs485_frame
     rs485_frame_id: <hub_id>
     name: "Last Frame Type"
+    # Short interval for bring-up (default 60s); for every frame, use the hub's dump_frames: true.
+    update_interval: 1s
