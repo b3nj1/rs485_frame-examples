@@ -465,5 +465,10 @@ sensor:
 
   - platform: rs485_frame
     rs485_frame_id: pool
+    name: "Discarded Frames"
+    decode: discarded_frames
+
+  - platform: rs485_frame
+    rs485_frame_id: pool
     name: "Command Drops"
     decode: command_drops

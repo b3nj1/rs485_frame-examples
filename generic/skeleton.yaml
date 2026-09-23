@@ -54,7 +54,7 @@ wifi:
 # Temporary -- while rs485_frame is unreleased this tracks the staging branch.
 # Remove this block entirely once rs485_frame ships in an official ESPHome release.
 external_components:
-  - source: github://b3nj1/esphome@v4.6.0
+  - source: github://b3nj1/esphome@v4.7.0
     components: [rs485_frame]
 
 uart:
@@ -134,6 +134,11 @@ sensor:
 
   - platform: rs485_frame
     rs485_frame_id: bus
+    name: "Discarded Frames"
+    decode: discarded_frames
+
+  - platform: rs485_frame
+    rs485_frame_id: bus
     name: "Commands Sent"
     decode: commands_sent
 
@@ -152,6 +157,8 @@ text_sensor:
   - platform: rs485_frame
     rs485_frame_id: bus
     name: "Last Frame Type"
+    # Short interval for bring-up (default 60s); for every frame, use the hub's dump_frames: true.
+    update_interval: 1s
 
 number:
   # Template entity feeding the "Apply Setpoint" button below — its current
