@@ -9,7 +9,7 @@ All notable changes to the published configuration interface are documented here
 - **MINOR** — additive: a new package file, a new optional substitution *with a default*, a new entity.
 - **PATCH** — decoder or bug fix with no interface change.
 
-## [4.7.0] - Unreleased
+## [4.7.0] - 2026-09-23
 
 Requires `rs485_frame` component v4.7.0: every `external_components:` pin is now
 `github://b3nj1/esphome@v4.7.0`, and every example device's `ref:` is `v4.7.0`.
