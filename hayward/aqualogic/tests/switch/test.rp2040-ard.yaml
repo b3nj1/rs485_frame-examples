@@ -5,7 +5,7 @@ rp2040:
   board: rpipicow
 
 external_components:
-  - source: github://b3nj1/esphome@v4.6.0
+  - source: github://b3nj1/esphome@v4.7.0
     components: [rs485_frame]
 
 uart:

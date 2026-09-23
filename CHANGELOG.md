@@ -9,6 +9,46 @@ All notable changes to the published configuration interface are documented here
 - **MINOR** — additive: a new package file, a new optional substitution *with a default*, a new entity.
 - **PATCH** — decoder or bug fix with no interface change.
 
+## [4.7.0] - Unreleased
+
+Requires `rs485_frame` component v4.7.0: every `external_components:` pin is now
+`github://b3nj1/esphome@v4.7.0`, and every example device's `ref:` is `v4.7.0`.
+
+### Added
+
+- **"Discarded Frames" diagnostic sensor** (`decode: discarded_frames`, new in the v4.7.0
+  component) next to "CRC Failures" in `hayward/aqualogic/bus.yaml`, `jandy/aqualink-rs/bus.yaml`
+  and `generic/skeleton.yaml`. It counts frames abandoned mid-receive (the frame outgrew
+  `max_frame_length:`, or stalled past the intra-frame timeout) before CRC or structural checks
+  ran. A rising count usually points to bus noise, a wrong baud rate, or a `max_frame_length:`
+  set too small for the bus.
+
+### Changed
+
+- **`rs485_frame` diagnostic sensors and the "Last Frame Type" text sensor now poll** on an
+  optional `update_interval:` instead of publishing on every main-loop pass. Defaults: 60s for
+  the high-rate `frames_received` and `last_keepalive_ms` counters and for the text sensor, 1s
+  for every other counter. Existing configs need no change. The bring-up configs
+  `generic/skeleton.yaml` and `skeletons/bus.yaml` set `update_interval: 1s` on "Last Frame Type"
+  so new frame types show up promptly while exploring a bus; to see every frame, use the hub's
+  `dump_frames: true`. `jandy/aqualink-rs/bus.yaml` keeps the 60s default.
+- **`hayward/aqualogic/response_monitor_fields.yaml`: corrected the header comment.** The
+  response monitor's storage is now sized from the number of `response_fields:` entries a config
+  declares, so each declared field costs a small fixed amount of RAM. Keeping all the fields in
+  one shared file is a small cost, not a free one. Config content is unchanged.
+- **Stricter config validation in the v4.7.0 component.** These config shapes used to be
+  accepted but could never work as written, so `esphome config` now rejects them with an
+  explanatory error. None of this repo's own configs use them. Check your local copies:
+  - a `response_monitor:` entry with an empty `trigger:`, or a `button_name:` trigger whose button
+    resolves to an empty frame;
+  - an empty prefix inside `on_frame:`'s list-of-alternates `frame_type:` form (the single-prefix
+    `frame_type: []` match-all shorthand is still allowed);
+  - a `masked_int` signature, or a `changed_gated` `gate:`, on a `response_fields:` entry longer
+    than 4 bytes;
+  - `discovery: baud_sweep:` on a platform other than ESP32 or ESP8266;
+  - a button whose resolved on-wire frame is longer than the referenced hub's
+    `max_frame_length:`.
+
 ## [4.6.0] - 2026-08-22
 
 ### Added
@@ -481,6 +521,7 @@ Initial released interface. Restructured the monolithic per-controller YAMLs int
 - `generic/` discovery / sniffer / skeleton remain monolithic bootstrap tools (exempt from the
   package structure) with header notes pointing at it for real integrations.
 
+[4.7.0]: https://github.com/b3nj1/rs485_frame-examples/compare/v4.6.0...v4.7.0
 [4.6.0]: https://github.com/b3nj1/rs485_frame-examples/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/b3nj1/rs485_frame-examples/compare/v4.3.1...v4.5.0
 [4.3.1]: https://github.com/b3nj1/rs485_frame-examples/compare/v4.3.0...v4.3.1
