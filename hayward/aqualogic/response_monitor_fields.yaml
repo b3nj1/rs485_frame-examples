@@ -16,12 +16,19 @@
 #     without its optional LED sub-block (see hayward/aqualogic/bus.yaml's own
 #     container-frame comment for the sub-block layout this is built on).
 #
-# One shared file rather than two separate ones (LED-only vs. display-only) because
-# MAX_RESPONSE_FIELDS is a fixed compile-time capacity (response_monitor.h), not sized to
-# how many response_fields: entries a config actually declares -- so declaring all four
-# here costs nothing extra even if you only ever confirm LED-mask buttons or only ever
-# confirm display-text buttons; the unused entries just sit in slots that were already
-# reserved the moment any response_fields:/response_monitor: use enables the feature at all.
+# One shared file rather than two separate ones (LED-only vs. display-only) for simplicity:
+# a single include covers both kinds of button. That is a small real cost, not a free one.
+# The response monitor's storage is sized from the number of response_fields: entries the
+# config declares (the component's MAX_RESPONSE_FIELDS is a validation limit, not a
+# preallocated capacity), and each declared field takes a small fixed amount of RAM -- its
+# match prefix and mask plus a 40-byte snapshot buffer -- whether or not any button
+# references it. A config that only ever confirms LED-mask buttons still pays for the
+# display fields here, and vice versa; trim the unused entries from a local copy if RAM is
+# tight.
+#
+# Do not move these entries into bus.yaml: every config includes bus.yaml, and declaring
+# response_fields: anywhere turns on the response-monitor feature for the whole build, so
+# it belongs only in the opt-in response-monitor packages.
 #
 # Kept in a package of its own, separate from response_monitor.yaml and
 # response_monitor_display.yaml, and meant to be included exactly ONCE regardless of how
