@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # Role:        standalone flashable device config (no packages:)
 # Status:      hardware test config — not a starting point for a real install
-# Target:      esphome/esphome PR 16758 head 05779ebc0dff601e2047f93814198242938652c5
+# Target:      esphome/esphome PR 16758 head e155996d992f4053169386e42fd11126ebeef51d
 #              (core engine + button only)
 # Board:       ESP32-S3 (Waveshare ESP32-S3-RS485-CAN, built-in transceiver), ESP-IDF
 # Bus:         19200 baud, 8N2
@@ -84,7 +84,7 @@ external_components:
   # For bench iteration on a local checkout:
   #   - source: { type: local, path: <esphome checkout>/esphome/components }
   # The PR head needs ESPHome dev (2026.11.0 or later); 2026.10.x cannot load it.
-  - source: github://b3nj1/esphome@05779ebc0dff601e2047f93814198242938652c5
+  - source: github://b3nj1/esphome@e155996d992f4053169386e42fd11126ebeef51d
     components: [rs485_frame]
 
 uart:
