@@ -1,0 +1,293 @@
+# =============================================================================
+# Hayward AquaLogic / ProLogic — hardware test for the trimmed core engine
+# -----------------------------------------------------------------------------
+# Role:        standalone flashable device config (no packages:)
+# Status:      hardware test config — not a starting point for a real install
+# Target:      esphome/esphome PR 16758 head 05779ebc0dff601e2047f93814198242938652c5
+#              (core engine + button only)
+# Board:       ESP32-S3 (Waveshare ESP32-S3-RS485-CAN, built-in transceiver), ESP-IDF
+# Bus:         19200 baud, 8N2
+#
+# Contributors:
+#   - b3nj1 (@b3nj1)
+# =============================================================================
+#
+# This file exercises only what the trimmed PR contains, one small probe per feature, so the
+# result says exactly what was tested. For a real install use ../../example-device.yaml.
+#
+# WHAT IT TESTS
+#   - RX framing, de-stuffing (escape_byte 0x00) and sum16_big_endian CRC acceptance:
+#     per-frame-type counters (01 01 / 01 02 / 01 03 / 04 0A) plus an all-frames counter, as
+#     template sensors. A frame reaches on_frame only after its CRC passes.
+#   - frame_type: [] matches every frame (the all-frames counter).
+#   - frame_type alternates: one handler for [[0x01,0x03],[0x04,0x0A]] feeds the Display text
+#     sensor from either frame.
+#   - Several handlers for one frame type: 01 02 has a counter handler AND an independent LED
+#     decode handler (Pool / Spa / Lights / Service binary sensors).
+#   - Button value: + hub command_format + TX gate: "Lights" (wireless role). With
+#     dump_frames, the TX line follows an RX 01 01 line, and the Lights LED changes within
+#     about 300 ms.
+#   - Per-button command_format override: "Service" uses the wired-local [0x00, 0x02] preamble
+#     with no postamble. Service mode turns equipment off; press it again to leave.
+#   - replace_latest: press "Lights" twice quickly (inside one keep-alive gap). The log shows
+#     "Replacing pending frame before it was transmitted" and a single TX line.
+#   - rs485_frame.send_frame action: "Lights (send_frame)" sends the same wireless Lights
+#     toggle as raw frame_type + payload bytes; its TX line must equal the "Lights" one.
+#   - Deferring work out of on_frame: each 01 03 payload is copied into the uint8_t[]
+#     parameter of a mode: queued script, which waits 100 ms (other frames arrive meanwhile)
+#     and logs the bytes. They must match the triggering RX 01 03 line.
+#   - on_frame must stay synchronous: uncomment the delay: in the 01 03 handler below and
+#     `esphome config` must fail.
+#
+# WHAT IT DOES NOT TEST (not in the PR, deferred to follow-ups)
+#   - sensor/text_sensor platforms (CRC failure / discarded frame / command drop counters),
+#     number platform, tx.idle_command keepalive, discovery, sniffer_stats, frame_trace,
+#     response_monitor.
+#   - The CRC rejection path: this bus produces almost no bad frames, and the trimmed core
+#     neither counts nor logs a CRC failure. Rejection is covered by the component's unit
+#     tests.
+#   - Jandy AquaLink RS (no hardware available; AllButton emulation also needs idle_command).
+
+substitutions:
+  name: aqualogic-core-trim
+  friendly_name: AquaLogic Core Trim
+  # Waveshare ESP32-S3-RS485-CAN pins. If no data is received, try swapping tx_pin and rx_pin.
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  flow_control_pin: GPIO21   # DE/RE direction pin
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+api:
+ota:
+  platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  # The PR head under test. To pin the exact commit instead:
+  #   - source: github://b3nj1/esphome@05779ebc0dff601e2047f93814198242938652c5
+  # For bench iteration on a local checkout:
+  #   - source: { type: local, path: <esphome checkout>/esphome/components }
+  - source: github://pr#16758
+    components: [rs485_frame]
+    refresh: 0s
+
+uart:
+  id: pool_uart
+  tx_pin: ${tx_pin}
+  rx_pin: ${rx_pin}
+  baud_rate: 19200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 2
+  rx_buffer_size: 512
+  flow_control_pin: ${flow_control_pin}
+
+globals:
+  - id: g_frames_all
+    type: uint32_t
+    initial_value: "0"
+  - id: g_frames_0101
+    type: uint32_t
+    initial_value: "0"
+  - id: g_frames_0102
+    type: uint32_t
+    initial_value: "0"
+  - id: g_frames_0103
+    type: uint32_t
+    initial_value: "0"
+  - id: g_frames_040a
+    type: uint32_t
+    initial_value: "0"
+
+rs485_frame:
+  - id: pool
+    uart_id: pool_uart
+    framing:
+      escape:
+        mode: escape_byte
+        byte: 0x00
+    crc:
+      type: sum16_big_endian
+      tx_variant: header_inclusive
+    tx:
+      gate:
+        mode: frame_trigger
+        frame_type: [0x01, 0x01]
+      queue_policy: replace_latest
+      max_queue_size: 1
+    # Wireless remote role.
+    command_format:
+      preamble: [0x00, 0x83, 0x01]
+      value_element_bytes: 1
+      endian: big
+      postamble: [0x00]
+    dump_frames: true
+
+    on_frame:
+      # Every validated frame.
+      - frame_type: []
+        then:
+          - lambda: id(g_frames_all)++;
+      - frame_type: [0x01, 0x01]
+        then:
+          - lambda: id(g_frames_0101)++;
+      - frame_type: [0x04, 0x0A]
+        then:
+          - lambda: id(g_frames_040a)++;
+
+      # 01 02, handler 1 of 2: counter.
+      - frame_type: [0x01, 0x02]
+        then:
+          - lambda: id(g_frames_0102)++;
+      # 01 02, handler 2 of 2: LED decode. payload[2..5] = little-endian solid-LED mask.
+      - frame_type: [0x01, 0x02]
+        then:
+          - lambda: |-
+              if (payload.size() < 6) return;
+              uint32_t mask = uint32_t(payload[2]) | (uint32_t(payload[3]) << 8) |
+                              (uint32_t(payload[4]) << 16) | (uint32_t(payload[5]) << 24);
+              id(led_pool).publish_state(bool(mask & (1UL << 3)));
+              id(led_spa).publish_state(bool(mask & (1UL << 4)));
+              id(led_lights).publish_state(bool(mask & (1UL << 6)));
+              id(led_service).publish_state(bool(mask & (1UL << 9)));
+
+      # 01 03: counter, then hand a copy of the payload to a script that runs later.
+      - frame_type: [0x01, 0x03]
+        then:
+          - lambda: id(g_frames_0103)++;
+          # Sync rule check: uncomment the next line and `esphome config` must fail, because
+          # payload points into the receive buffer and is overwritten by the next frame.
+          # - delay: 10ms
+          - script.execute:
+              id: log_display_later
+              data: !lambda "return std::vector<uint8_t>(payload.begin(), payload.end());"
+
+      # Display text from either frame. 01 03: text starts at payload[2]. 04 0A: payload[2..3]
+      # is a constant 83 00 header, then an optional 0x02 tag + 8-byte LED body, then an
+      # optional 0x03 tag + the same text body. Bit 7 of each character is a blink flag.
+      - frame_type: [[0x01, 0x03], [0x04, 0x0A]]
+        then:
+          - lambda: |-
+              size_t start;
+              if (payload.size() < 2) return;
+              if (payload[0] == 0x01) {
+                start = 2;
+              } else {
+                size_t i = 4;
+                if (i < payload.size() && payload[i] == 0x02) i += 1 + 8;
+                if (i >= payload.size() || payload[i] != 0x03) return;
+                start = i + 1;
+              }
+              static char text[64];
+              size_t len = 0;
+              for (size_t i = start; i < payload.size() && len < sizeof(text); i++) {
+                char c = char(payload[i] & 0x7F);
+                if (c >= 0x20 && c < 0x7F) text[len++] = c;
+              }
+              while (len > 0 && text[len - 1] == ' ') len--;
+              id(display_text).publish_state(std::string(text, len));
+
+script:
+  # mode: queued, so frames arriving while one run waits are not skipped.
+  - id: log_display_later
+    mode: queued
+    max_runs: 5
+    parameters:
+      data: uint8_t[]
+    then:
+      - delay: 100ms
+      - lambda: |-
+          static char hex[2 * 64 + 1];
+          format_hex_to(hex, data);
+          ESP_LOGI("core_trim", "Deferred 01 03 payload: %s", hex);
+
+sensor:
+  - platform: template
+    name: "Frames All"
+    lambda: return id(g_frames_all);
+    update_interval: 10s
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    name: "Frames 01 01"
+    lambda: return id(g_frames_0101);
+    update_interval: 10s
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    name: "Frames 01 02"
+    lambda: return id(g_frames_0102);
+    update_interval: 10s
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    name: "Frames 01 03"
+    lambda: return id(g_frames_0103);
+    update_interval: 10s
+    accuracy_decimals: 0
+    state_class: total_increasing
+  - platform: template
+    name: "Frames 04 0A"
+    lambda: return id(g_frames_040a);
+    update_interval: 10s
+    accuracy_decimals: 0
+    state_class: total_increasing
+
+binary_sensor:
+  - platform: template
+    id: led_pool
+    name: "Pool"
+  - platform: template
+    id: led_spa
+    name: "Spa"
+  - platform: template
+    id: led_lights
+    name: "Lights LED"
+    device_class: light
+  - platform: template
+    id: led_service
+    name: "Service LED"
+
+text_sensor:
+  - platform: template
+    id: display_text
+    name: "Display"
+
+button:
+  # Uses the hub's wireless command_format. Two 4-byte halves, one wire byte per value.
+  - platform: rs485_frame
+    rs485_frame_id: pool
+    name: "Lights"
+    value: [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]
+
+  # Per-button override: wired-local role, no postamble.
+  - platform: rs485_frame
+    rs485_frame_id: pool
+    name: "Service"
+    value: [0x08, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00]
+    command_format:
+      preamble: [0x00, 0x02]
+      value_element_bytes: 1
+      postamble: []
+
+  # The same wireless Lights frame as "Lights", sent with the send_frame action.
+  - platform: template
+    name: "Lights (send_frame)"
+    on_press:
+      - rs485_frame.send_frame:
+          id: pool
+          frame_type: [0x00, 0x83]
+          payload: [0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]
