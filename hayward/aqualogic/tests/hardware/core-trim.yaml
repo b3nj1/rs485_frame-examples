@@ -29,13 +29,15 @@
 #     about 300 ms.
 #   - Per-button command_format override: "Service" uses the wired-local [0x00, 0x02] preamble
 #     with no postamble. Service mode turns equipment off; press it again to leave.
-#   - replace_latest: press "Lights" twice quickly (inside one keep-alive gap). The log shows
-#     "Replacing pending frame before it was transmitted" and a single TX line.
+#   - replace_latest: "Lights (queue twice)" queues the Lights toggle twice in one press, faster
+#     than any keep-alive gap (two presses by hand cannot land between two 01 01 frames). The
+#     log shows one "Replacing pending frame before it was transmitted" warning and one TX line.
 #   - rs485_frame.send_frame action: "Lights (send_frame)" sends the same wireless Lights
 #     toggle as raw frame_type + payload bytes; its TX line must equal the "Lights" one.
 #   - Deferring work out of on_frame: each 01 03 payload is copied into the uint8_t[]
 #     parameter of a mode: queued script, which waits 100 ms (other frames arrive meanwhile)
-#     and logs the bytes. They must match the triggering RX 01 03 line.
+#     and logs the bytes. They must match the payload inside the triggering RX 01 03 line (the
+#     RX line is the raw frame: 10 02 framing, escapes and CRC included).
 #   - on_frame must stay synchronous: uncomment the delay: in the 01 03 handler below and
 #     `esphome config` must fail.
 #
@@ -76,13 +78,14 @@ wifi:
   password: !secret wifi_password
 
 external_components:
-  # The PR head under test. To pin the exact commit instead:
-  #   - source: github://b3nj1/esphome@05779ebc0dff601e2047f93814198242938652c5
+  # Pinned to the exact commit under test, so a later push to the PR cannot change the build.
+  # To follow the PR head instead:
+  #   - source: github://pr#16758
   # For bench iteration on a local checkout:
   #   - source: { type: local, path: <esphome checkout>/esphome/components }
-  - source: github://pr#16758
+  # The PR head needs ESPHome dev (2026.11.0 or later); 2026.10.x cannot load it.
+  - source: github://b3nj1/esphome@05779ebc0dff601e2047f93814198242938652c5
     components: [rs485_frame]
-    refresh: 0s
 
 uart:
   id: pool_uart
@@ -177,7 +180,8 @@ rs485_frame:
 
       # Display text from either frame. 01 03: text starts at payload[2]. 04 0A: payload[2..3]
       # is a constant 83 00 header, then an optional 0x02 tag + 8-byte LED body, then an
-      # optional 0x03 tag + the same text body. Bit 7 of each character is a blink flag.
+      # optional 0x03 tag + the same text body. Bit 7 of each character is a blink flag; the
+      # degree symbol is 0xDF on the wire ('_' once bit 7 is stripped).
       - frame_type: [[0x01, 0x03], [0x04, 0x0A]]
         then:
           - lambda: |-
@@ -193,9 +197,14 @@ rs485_frame:
               }
               static char text[64];
               size_t len = 0;
-              for (size_t i = start; i < payload.size() && len < sizeof(text); i++) {
+              for (size_t i = start; i < payload.size() && len + 2 <= sizeof(text); i++) {
                 char c = char(payload[i] & 0x7F);
-                if (c >= 0x20 && c < 0x7F) text[len++] = c;
+                if (c == '_') {
+                  text[len++] = '\xC2';
+                  text[len++] = '\xB0';
+                } else if (c >= 0x20 && c < 0x7F) {
+                  text[len++] = c;
+                }
               }
               while (len > 0 && text[len - 1] == ' ') len--;
               id(display_text).publish_state(std::string(text, len));
@@ -287,6 +296,19 @@ button:
   - platform: template
     name: "Lights (send_frame)"
     on_press:
+      - rs485_frame.send_frame:
+          id: pool
+          frame_type: [0x00, 0x83]
+          payload: [0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]
+
+  # replace_latest probe: the second send_frame replaces the first before the gate opens.
+  - platform: template
+    name: "Lights (queue twice)"
+    on_press:
+      - rs485_frame.send_frame:
+          id: pool
+          frame_type: [0x00, 0x83]
+          payload: [0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]
       - rs485_frame.send_frame:
           id: pool
           frame_type: [0x00, 0x83]
