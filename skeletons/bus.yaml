@@ -14,6 +14,8 @@
 #   - <Name (@handle)> — <contribution>  <link>
 # =============================================================================
 #
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+#
 # Required package skeleton. Copy to <vendor>/<controller-family>/bus.yaml and fill in
 # the placeholders. This is the shared hub for one controller family; it owns the
 # bus-wide required fields (uart, framing, crc, tx, command_format) and any
@@ -28,9 +30,8 @@
 # concatenate when set in two places.
 # The uart: block belongs in the device config (id: <hub_id>_uart), not here.
 #
-# The `external_components:` block (github://b3nj1/esphome@rs485_frame) belongs in
-# the example-device.yaml, NOT here. Users cannot override a package's
-# external_components, and the block will be deleted once rs485_frame is upstream.
+# Do not put an `external_components:` block here; the stock rs485_frame component
+# is used as shipped.
 
 rs485_frame:
   - id: <hub_id>             # entities reference this via rs485_frame_id: <hub_id>
@@ -47,8 +48,7 @@ rs485_frame:
         frame_type: [0x00, 0x00]   # TODO: the keep-alive frame your bus gates writes on
       queue_policy: replace_latest
       max_queue_size: 1
-    # command_format is required by the `value:` button shorthand and by
-    # tx.idle_command. Omit it (and use raw frame_type+payload buttons) if your bus
+    # command_format is required by the `value:` button shorthand. Omit it (and use raw frame_type+payload buttons) if your bus
     # has no regular preamble/value/postamble structure.
     command_format:
       preamble: ${cmd_preamble}   # define this list in the DEVICE config
@@ -62,17 +62,28 @@ rs485_frame:
     #           if (payload.size() < 3) return;
     #           id(some_panel_sensor).publish_state(float(payload[2]));
 
-# Panel-wide entities (diagnostics, nav buttons, panel LEDs/display). Per-equipment
-# entities live in the optional packages.
-sensor:
-  - platform: rs485_frame
-    rs485_frame_id: <hub_id>
-    name: "CRC Failures"
-    decode: crc_failures
+# Panel-wide entities (nav buttons, panel LEDs/display). Per-equipment entities live
+# in the optional packages.
 
-text_sensor:
-  - platform: rs485_frame
-    rs485_frame_id: <hub_id>
-    name: "Last Frame Type"
-    # Short interval for bring-up (default 60s); for every frame, use the hub's dump_frames: true.
-    update_interval: 1s
+# Optional minimal frame counter (the stock component has no diagnostic counter
+# sensors). Uncomment this globals block, the matching on_frame handler in the hub
+# above, and the template sensor below.
+# globals:
+#   - id: g_frames_all
+#     type: uint32_t
+#     initial_value: "0"
+#
+# hub on_frame handler (frame_type: [] matches every validated frame), added under
+# the hub's on_frame: above:
+#       - frame_type: []
+#         then:
+#           - lambda: id(g_frames_all)++;
+#
+# sensor:
+#   - platform: template
+#     name: "Frames All"
+#     lambda: return id(g_frames_all);
+#     update_interval: 10s
+#     accuracy_decimals: 0
+#     state_class: total_increasing
+
