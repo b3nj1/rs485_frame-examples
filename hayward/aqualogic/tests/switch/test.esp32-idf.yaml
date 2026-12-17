@@ -1,3 +1,4 @@
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
 packages:
   common: !include common.yaml
 
@@ -6,10 +7,6 @@ esp32:
   variant: esp32s3
   framework:
     type: esp-idf
-
-external_components:
-  - source: github://b3nj1/esphome@v4.7.0
-    components: [rs485_frame]
 
 uart:
   id: pool_uart
