@@ -21,10 +21,14 @@ block that pins a release tag of the [b3nj1/esphome](https://github.com/b3nj1/es
 (`github://b3nj1/esphome@vX.Y.Z`); it replaces the built-in component. Configs on this branch
 validate and compile on stock ESPHome 2026.12.1.
 
-**If you only need the built-in component** (no `external_components`, no fork), use the
-[`main` branch](https://github.com/b3nj1/rs485_frame-examples/tree/main) instead. The features
-listed above may return to stock ESPHome later as follow-up pull requests are merged, and `main`
-will pick them up as they land.
+**Branches** — the two active trees:
+
+| Branch | Use it for |
+|--------|-----------|
+| [`main`](https://github.com/b3nj1/rs485_frame-examples/tree/main) | Stock ESPHome 2026.12.0+: built-in `rs485_frame` component, no `external_components`. Picks up features as they land upstream. |
+| [`fork`](https://github.com/b3nj1/rs485_frame-examples/tree/fork) **(you are here)** | Full feature set (diagnostics, response monitor, discovery, sniffer, Jandy AllButton) via `github://b3nj1/esphome@vX` tags. |
+
+If you only need the built-in component, use `main`.
 
 ## Hardware
 
