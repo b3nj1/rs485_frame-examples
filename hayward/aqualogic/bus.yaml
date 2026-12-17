@@ -458,7 +458,9 @@ sensor:
 # --- Optional: frame counter / per-frame logging (commented out) ---
 # The stock component has no diagnostic sensor platforms. For a simple count of validated frames,
 # bump a global from an on_frame handler with `frame_type: []` (matches every frame) and expose it
-# as a template sensor. Uncomment, and add these to the existing globals:/sensor: sections:
+# as a template sensor. Paste this into your DEVICE config (not into this file: it already has
+# globals:/sensor: sections and defines the hub, so `!extend pool` must live in another file),
+# uncommented:
 #
 # globals:
 #   - id: g_frames_all
