@@ -31,7 +31,7 @@ action). Features it does not have are listed below; each is still available on 
 | Removed feature | Workaround on this branch | Where it lives |
 |---|---|---|
 | Diagnostics package (`sniffer_stats`, `frame_trace`) | `dump_frames: true` on the hub for per-frame logs | `fork` branch |
-| Response monitor (`response_monitor*.yaml`, `on_confirmed` / `on_failed` button triggers) | None yet | `fork` branch |
+| Response monitor (`response_monitor*.yaml`, `on_confirmed` / `on_failed` button triggers) | DRAFT YAML-only `hayward/aqualogic/response_monitor*.yaml` (same includes and counters as the `fork` branch; press-armed window, `on_confirmed`/`on_failed` via `!extend`-able scripts; see the file headers for differences) | `fork` branch (exact TX-armed window) |
 | Diagnostic counters (CRC failures, discarded frames, command drops, …) | Template-sensor frame counter via `on_frame` with `frame_type: []` (commented recipe in the Hayward `example-device*.yaml` files, `skeletons/profile.yaml` and `generic/skeleton.yaml`) | `fork` branch |
 | Jandy AllButton emulator (needs `tx.idle_command`) | None; passive monitoring (`example-passive.yaml`) remains | `fork` branch |
 | Discovery (`generic/discovery.yaml`) | `dump_frames: true`, then analyze offline with `tools/discovery_capture.py` | `fork` branch |

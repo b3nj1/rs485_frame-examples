@@ -15,6 +15,14 @@ All notable changes to the published configuration interface are documented here
 against 2026.12.1). Version numbering for this line is not decided yet. The previous full-feature
 line continues on the `fork` branch.
 
+### Added (draft)
+
+- **`hayward/aqualogic/response_monitor{,_mask,_display,_fields}.yaml`**: YAML-only response monitor with
+  the same include paths, vars and counter sensors as the `fork` branch. Window is armed at the button press.
+- **`button.yaml` / `secondary_button.yaml`** give each button an id derived from `button_name` (lowercased,
+  characters other than letters, digits and spaces dropped, spaces -> `_`, prefixed `btn_`) so optional
+  packages can attach to it. `"Pool Button (Secondary)"` becomes `btn_pool_button_secondary`.
+
 ### Removed
 
 Each item below remains available on the `fork` branch.

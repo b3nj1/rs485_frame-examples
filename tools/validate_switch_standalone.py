@@ -21,16 +21,19 @@ import sys
 import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-HARNESS_DIR = REPO_ROOT / "hayward" / "aqualogic" / "tests" / "switch"
+HARNESS_DIRS = [
+    REPO_ROOT / "hayward" / "aqualogic" / "tests" / "switch",
+    REPO_ROOT / "hayward" / "aqualogic" / "tests" / "response_monitor",
+]
 # The harness's test.*.yaml files !include ../../{switch,switch_secondary,bus}.yaml (relative to
 # hayward/aqualogic/tests/switch/), so each per-platform run needs the whole family directory
 # alongside it, not just the harness subdirectory in isolation.
 FAMILY_DIR = REPO_ROOT / "hayward" / "aqualogic"
 
 def validate_one(test_file: Path, workdir: Path) -> tuple[bool, str]:
-    case_dir = workdir / test_file.stem / "hayward" / "aqualogic"
+    case_dir = workdir / test_file.parent.name / test_file.stem / "hayward" / "aqualogic"
     shutil.copytree(FAMILY_DIR, case_dir)
-    run_dir = case_dir / "tests" / "switch"
+    run_dir = case_dir / "tests" / test_file.parent.name
 
     result = subprocess.run(
         ["esphome", "config", test_file.name],
@@ -49,9 +52,9 @@ def main() -> int:
         print("error: `esphome` not found on PATH -- pip install esphome first.", file=sys.stderr)
         return 2
 
-    test_files = sorted(HARNESS_DIR.glob("test.*.yaml"))
+    test_files = sorted(f for d in HARNESS_DIRS for f in d.glob("test.*.yaml"))
     if not test_files:
-        print(f"error: no test.*.yaml files found under {HARNESS_DIR}", file=sys.stderr)
+        print(f"error: no test.*.yaml files found under {HARNESS_DIRS}", file=sys.stderr)
         return 2
 
     failures = []
@@ -60,7 +63,7 @@ def main() -> int:
         for test_file in test_files:
             ok, output = validate_one(test_file, workdir)
             status = "OK" if ok else "FAIL"
-            print(f"[{status}] {test_file.name}")
+            print(f"[{status}] {test_file.parent.name}/{test_file.name}")
             if not ok:
                 failures.append(test_file.name)
                 print(output)

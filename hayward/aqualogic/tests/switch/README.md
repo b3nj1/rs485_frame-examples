@@ -5,6 +5,8 @@ Not a user-facing example. `common.yaml` pulls in `bus.yaml`, one `switch.yaml` 
 wired-local wire format), and `heater_switch.yaml` (the display-text case), so a schema
 regression in any of the three surfaces here.
 
+(`../response_monitor/` is the same kind of harness for the response_monitor*.yaml packages.)
+
 `test.<platform>.yaml` supplies the platform block (`esp32`/`esp8266`/`rp2040`), `uart:` pins, and
 `external_components:` per target. Run via `tools/validate_switch_standalone.py` from the repo root
 (see that script's docstring) — it patches `external_components:` to a local `esphome` checkout the

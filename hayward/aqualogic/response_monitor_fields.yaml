@@ -1,0 +1,73 @@
+# =============================================================================
+# Hayward AquaLogic / ProLogic — shared state for response-monitor entries
+# (advanced, most users won't need this) — DRAFT, stock ESPHome 2026.12+
+# -----------------------------------------------------------------------------
+# Role: package (required by response_monitor.yaml, response_monitor_mask.yaml and
+#       response_monitor_display.yaml)
+#
+# Include this file exactly ONCE, before any number of per-button monitor includes.
+# (Same rule as the fork-branch file of the same name; ESPHome concatenates list-valued
+# keys across package merges, so a second copy would register a second on_frame handler.)
+#
+# What it does: one on_frame handler keeps the "ambient" panel state -- the last LED
+# mask and the last 40-character display text seen on the bus -- from every carrier the
+# panel uses: the standalone 01 02 / 01 03 frames and the 04 0A container
+#   04 0A | 83 00 | [02 <8-byte LED mask>] | [03 <40-char text>]
+# It also records which of the two this particular frame carried, for the monitors'
+# own on_frame handlers to read. Monitors compare against the ambient value captured
+# when their button was pressed, so this handler MUST run before theirs: the hub fires
+# handlers in declaration order, which is package order -- keep this include first.
+#
+# Cost: ~60 bytes of RAM and ~0.4 kB of flash in total, however many monitors you add.
+# =============================================================================
+
+globals:
+  - id: rm_led_mask       # last solid LED mask (little-endian 32 bits)
+    type: uint32_t
+    initial_value: "0"
+  - id: rm_text           # last display text, 40 raw bytes (bit 7 = blink flag), zero padded
+    type: std::array<uint8_t, 40>
+  - id: rm_have           # bit0: rm_led_mask valid, bit1: rm_text valid
+    type: uint8_t
+    initial_value: "0"
+  - id: rm_in_frame       # bit0: THIS frame carried an LED mask, bit1: it carried text
+    type: uint8_t
+    initial_value: "0"
+
+rs485_frame:
+  - id: !extend pool
+    on_frame:
+      - frame_type: [[0x01, 0x02], [0x01, 0x03], [0x04, 0x0A]]
+        then:
+          - lambda: |-
+              id(rm_in_frame) = 0;
+              if (payload.size() < 2) return;
+              auto take_led = [](const uint8_t *b, size_t avail) {
+                if (avail < 4) return;
+                id(rm_led_mask) = uint32_t(b[0]) | (uint32_t(b[1]) << 8) |
+                                  (uint32_t(b[2]) << 16) | (uint32_t(b[3]) << 24);
+                id(rm_have) |= 1;
+                id(rm_in_frame) |= 1;
+              };
+              auto take_text = [](const uint8_t *b, size_t avail) {
+                size_t n = avail < 40 ? avail : 40;
+                id(rm_text).fill(0);
+                for (size_t k = 0; k < n; k++) id(rm_text)[k] = b[k];
+                id(rm_have) |= 2;
+                id(rm_in_frame) |= 2;
+              };
+              if (payload[0] == 0x01 && payload[1] == 0x02) {
+                take_led(payload.data() + 2, payload.size() - 2);
+              } else if (payload[0] == 0x01 && payload[1] == 0x03) {
+                take_text(payload.data() + 2, payload.size() - 2);
+              } else if (payload[0] == 0x04 && payload[1] == 0x0A) {
+                // payload[2..3] = 83 00, then optional 02 <8-byte LED> then optional 03 <text>
+                size_t i = 4;
+                if (i + 9 <= payload.size() && payload[i] == 0x02) {
+                  take_led(payload.data() + i + 1, 8);
+                  i += 9;
+                }
+                if (i < payload.size() && payload[i] == 0x03) {
+                  take_text(payload.data() + i + 1, payload.size() - (i + 1));
+                }
+              }
