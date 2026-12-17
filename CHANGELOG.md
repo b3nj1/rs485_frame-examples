@@ -27,7 +27,7 @@ Each item below remains available on the `fork` branch.
   button triggers. No stock equivalent yet.
 - **Diagnostic `sensor` / `text_sensor` counters** in the `bus.yaml` files (CRC failures, discarded
   frames, command drops, etc.). Partial substitute: a template-sensor frame counter via `on_frame`
-  with `frame_type: []` (commented recipe in `bus.yaml` and the skeletons).
+  with `frame_type: []` (commented recipe in the Hayward `example-device*.yaml` files, `skeletons/profile.yaml` and `generic/skeleton.yaml`).
 - **`jandy/aqualink-rs/allbutton.yaml` and `example-allbutton.yaml`** (the AllButton emulator needs
   `tx.idle_command`). Jandy passive monitoring remains.
 - **`generic/discovery.yaml` and `generic/sniffer.yaml`.** For an unknown bus use `dump_frames: true`

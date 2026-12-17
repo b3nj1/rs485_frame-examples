@@ -65,25 +65,3 @@ rs485_frame:
 # Panel-wide entities (nav buttons, panel LEDs/display). Per-equipment entities live
 # in the optional packages.
 
-# Optional minimal frame counter (the stock component has no diagnostic counter
-# sensors). Uncomment this globals block, the matching on_frame handler in the hub
-# above, and the template sensor below.
-# globals:
-#   - id: g_frames_all
-#     type: uint32_t
-#     initial_value: "0"
-#
-# hub on_frame handler (frame_type: [] matches every validated frame), added under
-# the hub's on_frame: above:
-#       - frame_type: []
-#         then:
-#           - lambda: id(g_frames_all)++;
-#
-# sensor:
-#   - platform: template
-#     name: "Frames All"
-#     lambda: return id(g_frames_all);
-#     update_interval: 10s
-#     accuracy_decimals: 0
-#     state_class: total_increasing
-

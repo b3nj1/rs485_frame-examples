@@ -33,7 +33,7 @@
 #   4. Add wifi_ssid / wifi_password to your secrets.yaml (remote packages cannot
 #      contain !secret, so wifi/api/ota stay in this file).
 #   5. Flash. Want per-frame raw logging or a frame counter? See the commented-out
-#      recipe in bus.yaml (`dump_frames: true`, template-sensor frame counter).
+#      recipe at the bottom of this file (`dump_frames: true` on the hub, template-sensor frame counter).
 #
 # Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
 #
@@ -351,3 +351,28 @@ packages:
       #     btn_preamble: [0x00, 0x83, 0x01]   # wireless — do not change
       #     btn_postamble: [0x00]
       #     disabled_by_default: "true"
+
+# --- Optional: frame counter (commented out) ---
+# The stock component has no diagnostic sensor platforms. For a simple count of validated frames,
+# bump a global from an on_frame handler with `frame_type: []` (matches every frame) and expose it
+# as a template sensor. Uncomment in place (this file defines no globals:/sensor: of its own):
+#
+# globals:
+#   - id: g_frames_all
+#     type: uint32_t
+#     initial_value: "0"
+#
+# rs485_frame:
+#   - id: !extend pool
+#     on_frame:
+#       - frame_type: []
+#         then:
+#           - lambda: id(g_frames_all)++;
+#
+# sensor:
+#   - platform: template
+#     name: "Frames All"
+#     lambda: return id(g_frames_all);
+#     update_interval: 10s
+#     accuracy_decimals: 0
+#     state_class: total_increasing
