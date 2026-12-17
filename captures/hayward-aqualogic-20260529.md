@@ -4,6 +4,10 @@ A real-world bring-up capture from a Hayward (Goldline) AquaLogic controller, wa
 "I know nothing about this bus" to decoded frames. Every CRC below is verified by hand so you can
 follow the same steps on your own controller.
 
+> **Note:** This capture used `generic/discovery.yaml` and `generic/sniffer.yaml`, which exist only on
+> the [`fork` branch](https://github.com/b3nj1/rs485_frame-examples/tree/fork). On stock ESPHome, use
+> `dump_frames: true` and `tools/discovery_capture.py` instead.
+
 ## Contributors
 
 Credit everyone who captured, reverse-engineered, or verified this data. Add yourself when you

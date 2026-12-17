@@ -9,6 +9,44 @@ All notable changes to the published configuration interface are documented here
 - **MINOR** — additive: a new package file, a new optional substitution *with a default*, a new entity.
 - **PATCH** — decoder or bug fix with no interface change.
 
+## [Stock ESPHome line] - 2026-12-17
+
+`main` now targets the `rs485_frame` component built into stock ESPHome 2026.12.0+ (last tested
+against 2026.12.1). Version numbering for this line is not decided yet. The previous full-feature
+line continues on the `fork` branch.
+
+### Removed
+
+Each item below remains available on the `fork` branch.
+
+- **`external_components:` and `ref:` pins** from every example. Remote packages track `main`.
+- **`hayward/aqualogic/diagnostics.yaml`** (`sniffer_stats` + `frame_trace`). Workaround: `dump_frames: true`
+  on the hub for per-frame logs.
+- **Response monitor:** `response_monitor.yaml`, `response_monitor_mask.yaml`,
+  `response_monitor_display.yaml`, `response_monitor_fields.yaml`, and the `on_confirmed` / `on_failed`
+  button triggers. No stock equivalent yet.
+- **Diagnostic `sensor` / `text_sensor` counters** in the `bus.yaml` files (CRC failures, discarded
+  frames, command drops, etc.). Partial substitute: a template-sensor frame counter via `on_frame`
+  with `frame_type: []` (commented recipe in `bus.yaml` and the skeletons).
+- **`jandy/aqualink-rs/allbutton.yaml` and `example-allbutton.yaml`** (the AllButton emulator needs
+  `tx.idle_command`). Jandy passive monitoring remains.
+- **`generic/discovery.yaml` and `generic/sniffer.yaml`.** For an unknown bus use `dump_frames: true`
+  plus `tools/discovery_capture.py` offline.
+- **`number` platform.** Use a template `number` with `rs485_frame.send_frame`.
+
+### Changed
+
+- **Lambda API:** the `on_frame` payload is a `std::span<const uint8_t>` (copy with
+  `std::vector<uint8_t>(payload.begin(), payload.end())` if needed); `on_frame` is synchronous-only
+  (no `delay:` / `wait_until:` — pass a payload copy to a script); the `queue_command_*` / `get_*` hub
+  methods are removed. The `rs485_frame.send_frame` action and button `value:` / `command_format`
+  remain.
+- **New hub options:** `frame_timeout` and `min_silence`.
+- **Configs carry a "Last tested against ESPHome 2026.12.1" note** instead of version pins; CI pins the
+  stock ESPHome version.
+- README and CONTRIBUTING describe the stock line, link the official
+  [component docs](https://esphome.io/components/rs485_frame/), and drop the pin rules.
+
 ## [4.7.0] - 2026-09-23
 
 Requires `rs485_frame` component v4.7.0: every `external_components:` pin is now

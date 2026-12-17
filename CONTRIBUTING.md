@@ -11,18 +11,14 @@ the equipment they have. This document explains how to author those files.
 ## 1. Scope and the single layering style
 
 Standardize on ESPHome [`packages`](https://esphome.io/components/packages/). A device config pulls
-reusable files in via `packages:` — remote git packages (pinned tag) by default, or local copies as
+reusable files in via `packages:` — remote git packages by default, or local copies as
 a fallback for users who must edit a decoder. **Do not mix `!include` / `packages` / `!extend`
 styles across configs**: optional packages extend the shared hub with `!extend` (see below), and
 that is the only place `!extend` appears.
 
-**Exempt: diagnostic / bootstrap tools.** `generic/discovery.yaml`, `generic/sniffer.yaml`, and
-`generic/skeleton.yaml` are single-purpose device configs for an *unknown* bus, with no `packages:`
-block — there are no optional packages to compose yet, so they stay monolithic and self-contained.
-Hayward, the one family with tuned diagnostic tools, ships them as an ordinary
-opt-in optional package (`hayward/aqualogic/diagnostics.yaml`) instead of a separate monolithic
-tool — other packaged families (e.g. Jandy) don't have an equivalent yet, but the same pattern
-applies whenever one is added.
+**Exempt: bootstrap skeleton.** `generic/skeleton.yaml` is a single-purpose device config for an
+*unknown* bus, with no `packages:` block — there are no optional packages to compose yet, so it stays
+monolithic and self-contained.
 
 ## 2. Terminology and repo layout
 
@@ -38,20 +34,20 @@ inventing new terms, with two ESPHome-neutral additions: a required/optional qua
 
 | Term | What it is | Reusable? | Edited by | Example |
 |---|---|---|---|---|
-| **Device config** (`with remote packages` / `(no remote packages)`) | The complete ESPHome config for one physical ESP board: `substitutions` + `wifi`/`api`/`ota`/secrets, plus a `packages:` list for families that have one. The only file flashed. | No (per-installation) | End user | `hayward/aqualogic/example-device.yaml` (with remote packages); `generic/sniffer.yaml` (no remote packages) |
+| **Device config** (`with remote packages` / `(no remote packages)`) | The complete ESPHome config for one physical ESP board: `substitutions` + `wifi`/`api`/`ota`/secrets, plus a `packages:` list for families that have one. The only file flashed. | No (per-installation) | End user | `hayward/aqualogic/example-device.yaml` (with remote packages); `generic/skeleton.yaml` (no remote packages) |
 | **Package (required)** | The shared RS485 hub for a controller family: `uart`, `framing`, `crc`, `tx`, `command_format` + panel-wide entities. One per family; its `packages:` line stays uncommented. | Yes | Contributor | `hayward/aqualogic/bus.yaml` |
-| **Package (optional)** | One piece of equipment, keyed on the `frame_type`s it owns, contributing `on_frame` decoders + its own entities — or, for a diagnostics-only package, a non-decoder hub key instead (e.g. `sniffer_stats:` in `hayward/aqualogic/diagnostics.yaml`). Typically commented out by default in the device config's `packages:` list, though a specific device config may keep one uncommented when it doesn't make sense without it — see §7. | Yes | Contributor | `pump-vsp.yaml`, `swg.yaml`, `diagnostics.yaml` |
-| **Package as template** | A package included via `path:` + `vars:`, parameterized per inclusion — ESPHome's own term for this pattern. | Yes | Contributor | `button.yaml`, `led.yaml`, `response_monitor.yaml` |
+| **Package (optional)** | One piece of equipment, keyed on the `frame_type`s it owns, contributing `on_frame` decoders + its own entities. Typically commented out by default in the device config's `packages:` list, though a specific device config may keep one uncommented when it doesn't make sense without it — see §7. | Yes | Contributor | `pump-vsp.yaml`, `swg.yaml` |
+| **Package as template** | A package included via `path:` + `vars:`, parameterized per inclusion — ESPHome's own term for this pattern. | Yes | Contributor | `button.yaml`, `led.yaml` |
 | **Contributor skeleton** | Copy-and-fill starting point for a new controller family; not usable as-is. | N/A | Contributor | `skeletons/bus.yaml`, `skeletons/profile.yaml` |
 
 Layout: each controller family lives at `vendor/controller-family/` and holds `bus.yaml`, one file
-per optional package, and `example-device.yaml` (one per operating mode where relevant, e.g. Jandy
-passive vs. allbutton). Reusable skeletons live in `skeletons/`; captures in `captures/`.
+per optional package, and `example-device.yaml` (one per operating mode where relevant, e.g. a
+passive vs. active mode). Reusable skeletons live in `skeletons/`; captures in `captures/`.
 
 **File naming:** lowercase, hyphenated, named for the equipment (`pump-vsp.yaml`, `heater.yaml`,
 `leds-display.yaml`). `bus.yaml` is a fixed name. Every device config filename is prefixed
 `example-` — `example-device.yaml` for a single-mode family, or `example-<mode>.yaml` (e.g. Jandy's
-`example-passive.yaml` / `example-allbutton.yaml`) when a family ships more than one operating mode.
+`example-passive.yaml`) when a family ships more than one operating mode.
 The prefix is what marks a file as "the one you flash" at a glance; no other file kind uses it.
 
 ## 3. The pluggable unit
@@ -63,8 +59,7 @@ cleanly on a panel-mediated bus (Hayward) and a poll-response bus (Jandy) alike.
 
 An optional package **may** contain:
 
-- A partial hub entry that extends the shared hub by id (decoders only — see §4 — except a
-  diagnostics-only package's entry, which may instead be a non-decoder key like `sniffer_stats:`).
+- A partial hub entry that extends the shared hub by id (decoders only — see §4).
 - Its own entities (`sensor`, `binary_sensor`, `text_sensor`, `button`, ...).
 
 An optional package **must not** contain `uart`, `framing`, `crc`, `command_format` (except where it
@@ -181,9 +176,9 @@ local-copy use the `!include` form works the same:
 few bytes. Hayward's wireless/wired transmit role is the `${cmd_preamble}` substitution (a one-line
 edit in the device config; verified values are listed in `hayward/aqualogic/bus.yaml`). When the
 difference is structural (passive observer vs. active emulator), use a small optional package that
-**extends** the base: Jandy's `allbutton.yaml` flips `sniffer_only: false`, adds `command_format` +
-`tx`, and extends the base. The device config's `uart:` block owns all pin config including the
-optional `flow_control_pin`; the passive and active example device configs both show this.
+**extends** the base. The device config's `uart:` block owns all pin config including the
+optional `flow_control_pin`. (Jandy's active AllButton emulator needs `tx.idle_command`, which stock
+ESPHome lacks, so it lives only on the `fork` branch.)
 
 ## 6a. Keep the example menu complete (obligation)
 
@@ -207,8 +202,7 @@ Every reusable file (`bus.yaml`, optional packages, and the `skeletons/*` skelet
 # -----------------------------------------------------------------------------
 # Role:        package (required) | package (optional) | contributor skeleton
 # Status:      tested-on-hardware | UNTESTED-draft
-# Tested on:   <controller model>, firmware <rev>; <ESP board>; ESPHome <x.y.z>;
-#              rs485_frame <component version / git ref>
+# Tested on:   <controller model>, firmware <rev>; <ESP board>; ESPHome <x.y.z>
 # Bus:         <baud> baud, <data><parity><stop>   (e.g. 19200 8N2)
 # Owns frames: <frame_type list this file decodes/sends>  (required package: gate + command frames)
 # Offsets:     payload-relative — payload[0..N-1] = frame_type, data starts at payload[N]
@@ -231,14 +225,13 @@ template`, or `contributor skeleton`. Two of these always carry a qualifier:
 - `package` is suffixed `(required)` or `(optional)`. `(required)` is reserved for the family's
   shared hub — always `bus.yaml`, exactly one per family. Every other package is `(optional)`, even
   one a specific device config keeps uncommented by default because that config doesn't make sense
-  without it (e.g. Jandy's `allbutton.yaml` in `example-allbutton.yaml`) — optional describes the
+  without it — optional describes the
   package's role in the taxonomy, not whether any single device config happens to enable it.
 
 Every file in scope for this convention carries a `Role:` line, not only the files with the full
 header above. Two file kinds have no `Status:` field to sit `Role:` next to, so it goes elsewhere in
-their existing prose style rather than restructuring the header: `generic/discovery.yaml`,
-`generic/sniffer.yaml`, and `generic/skeleton.yaml` (`device config (no remote packages)`) put it as
-the very first `##` line of the file; `hayward/aqualogic/button.yaml` and `led.yaml` (`package as
+their existing prose style rather than restructuring the header: `generic/skeleton.yaml`
+(`device config (no remote packages)`) puts it as the very first `##` line of the file; `hayward/aqualogic/button.yaml` and `led.yaml` (`package as
 template`) put it as the first line inside their existing boxed banner, immediately after the title
 separator and before the descriptive prose.
 
@@ -285,11 +278,10 @@ own lambda code can reference it via `id(...)`, same as an entity id/name).
 
 **Guardrails:**
 
-1. **Pinned tags only.** Every published example uses `ref: vX.Y.Z` (an immutable release tag), never
-   a branch. A tag never moves, so `refresh:` cannot deliver a surprise; users opt in by bumping the
-   one `ref:`.
-2. **Single-ref mapping form.** One `remote_package` block (`url:` + `ref:` + `files:`) per device
-   config, so the ref lives in one place and the commented menu + aux `vars` entries share it.
+1. **No version pins on `main`.** Remote packages carry no `ref:` (they track `main`) and no
+   `external_components:` block — the component is the one built into stock ESPHome.
+2. **Single `remote_package` block** (`url:` + `files:`) per device config, so the commented menu
+   and aux `vars` entries share it.
 3. **Semver against the interface.** MAJOR = change a path / hub id / substitution / entity
    id-or-name. MINOR = additive (new package file, new optional scalar substitution with a default,
    new entity). PATCH = decoder/bugfix. Additive-by-default: within a major line never hard-delete or
@@ -297,13 +289,10 @@ own lambda code can reference it via `id(...)`, same as an entity id/name).
    or be documented as required-in-device-config if list-valued (list defaults in packages
    concatenate rather than override — see §5).
 4. **`CHANGELOG.md` + migration notes** for every breaking change.
-5. **`ref:` pins track this repo's own releases.** Each family's example device file (currently
-   `hayward/aqualogic/example-device.yaml`, `jandy/aqualink-rs/example-passive.yaml`,
-   `jandy/aqualink-rs/example-allbutton.yaml`) hardcodes `ref: vX.Y.Z` in its `remote_package`
-   block, pointing at an immutable tag of this same repo. It always matches the current release —
-   a stale `ref:` would mean new content in this repo doesn't reach anyone using that file as their
-   starting point, so this is checked before every release regardless of which family's own
-   package files changed that cycle.
+5. **Keep the "Last tested against ESPHome X" note accurate.** Every device config states the
+   stock ESPHome version it was last tested against (currently 2026.12.1). Update it when you retest,
+   and never claim a version you did not build with. CI pins the stock `esphome` version in
+   `.github/workflows/tests.yml`; bump that pin together with the notes.
 6. **Add the `CHANGELOG.md` footer link every time a version heading is added.** Each `## [X.Y.Z]`
    heading is a Markdown reference link — it only renders as a link if a matching
    `[X.Y.Z]: https://github.com/b3nj1/rs485_frame-examples/compare/v<prev>...vX.Y.Z` definition
@@ -311,21 +300,15 @@ own lambda code can reference it via `id(...)`, same as an entity id/name).
    broken link; there is no lint that catches this, so it must be done by hand at the same time as
    the heading, not deferred to "tagging time" (three versions in a row — 4.0.0, 4.0.1, 4.0.2 — were
    missed this way because nothing said to do it until this guardrail was added).
-7. **`external_components: source: github://b3nj1/esphome@vX.Y.Z` pins track the `esphome` fork's
-   own release**, kept current the same way and for the same reason as guardrail 5's `ref:` above —
-   every real `source:` field (not the illustrative `@rs485_frame` example in `skeletons/bus.yaml`)
-   matches the current release, regardless of which example families changed that cycle.
 
-## 9. `external_components` / staging ref
+## 9. No `external_components`; the `fork` branch
 
-On this `fork` branch the `external_components` block pins a release tag of the `b3nj1/esphome`
-fork, which replaces the trimmed `rs485_frame` built into ESPHome 2026.12.0+. It lives **once, in
-the flashable file** — the device config (`example-device.yaml`, `example-passive.yaml`,
-`example-allbutton.yaml`) or a device config with no remote packages (`generic/*.yaml`). `bus.yaml` is never flashed directly — it is package content pulled in via a
-device config's `packages.files:` list, which is its real distinguishing trait — so it never carries
-this block, and neither does any package. Do not remove it on this branch: without it a config gets
-the built-in core, which lacks the sensor platforms, discovery, sniffer and response monitor used
-here. Examples for the built-in component live on `main`.
+Examples on `main` use the `rs485_frame` component built into stock ESPHome 2026.12.0+ and must not
+contain an `external_components:` block. Features the built-in component lacks (sensor/text_sensor
+diagnostic counters, `number`, `discovery`, `sniffer_stats`, `frame_trace`, the response monitor,
+`tx.idle_command`) are not accepted on `main`. They live on the `fork` branch, whose configs pin a
+release tag of the `b3nj1/esphome` fork via `external_components`; contribute fork-only configs there.
+Where a stock workaround exists (e.g. `dump_frames: true`), prefer it.
 
 ## 10. UNTESTED policy
 
@@ -353,8 +336,8 @@ custom display text** (pool/spa names, schedule text) before sharing. The worked
 - [ ] New package added as a commented `packages:` line (description + Status) to the family's
       `example-device.yaml`(s); the required package's line kept uncommented.
 - [ ] Capture attached for a new controller (`captures/`), with contributors credited.
-- [ ] No duplicated `external_components` block (only the flashable file — a device config — has it;
-      never `bus.yaml` or an optional package).
+- [ ] No `external_components` block and no `ref:` pin; the "Last tested against ESPHome X" note is
+      accurate.
 - [ ] **Touches the public interface (paths / hub id / substitutions / entity id-or-name)? → MAJOR
       version bump + `CHANGELOG.md` entry + migration note.**
 
