@@ -1,30 +1,41 @@
 # RS485 Frame examples
 
 Ready-to-flash ESPHome configurations for pool and spa controllers that use DLE-framed RS485 buses
-(Hayward AquaLogic / ProLogic, Jandy AquaLink RS, and similar). Each configuration builds on
-the full-feature `rs485_frame` component from the
-[b3nj1/esphome](https://github.com/b3nj1/esphome) fork; see the note below.
+(Hayward AquaLogic / ProLogic, Jandy AquaLink RS, and similar). Each configuration uses the
+[`rs485_frame`](https://esphome.io/components/rs485_frame/) component built into stock ESPHome.
 
 You assemble a config for your system by copying one short **device config** and listing the
 equipment you actually have — no hand-editing of decoder C++. If you want to *add* support for a new
 controller or piece of equipment, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## This is the `fork` branch (full feature set)
+## Requirements: stock ESPHome
 
-`rs485_frame` ships in ESPHome 2026.12.0 and later, but the built-in component is a trimmed core:
-the framing engine and `button` platform only. It has no `sensor`/`text_sensor`/`number`
-platforms, no `discovery`, `sniffer_stats`, `frame_trace` or `response_fields`/response monitor,
-and no `tx.idle_command`.
+This is the `main` branch: examples for the `rs485_frame` component **as shipped in stock ESPHome
+2026.12.0 or later** (last tested against **ESPHome 2026.12.1**). There is no `external_components`
+block and nothing to install beyond ESPHome itself.
 
-This branch keeps the full-feature line. Each device config here has an `external_components`
-block that pins a release tag of the [b3nj1/esphome](https://github.com/b3nj1/esphome) fork
-(`github://b3nj1/esphome@vX.Y.Z`); it replaces the built-in component. Configs on this branch
-validate and compile on stock ESPHome 2026.12.1.
+The built-in component is a trimmed core (framing engine, `button` platform, `rs485_frame.send_frame`
+action). Features it does not have are listed below; each is still available on the
+[`fork` branch](https://github.com/b3nj1/rs485_frame-examples/tree/fork), whose configs pin the full-feature
+[b3nj1/esphome](https://github.com/b3nj1/esphome) fork via `external_components`.
 
-**If you only need the built-in component** (no `external_components`, no fork), use the
-[`main` branch](https://github.com/b3nj1/rs485_frame-examples/tree/main) instead. The features
-listed above may return to stock ESPHome later as follow-up pull requests are merged, and `main`
-will pick them up as they land.
+### Features not in stock ESPHome
+
+| Removed feature | Workaround on this branch | Where it lives |
+|---|---|---|
+| Diagnostics package (`sniffer_stats`, `frame_trace`) | `dump_frames: true` on the hub for per-frame logs | `fork` branch |
+| Response monitor (`response_monitor*.yaml`, `on_confirmed` / `on_failed` button triggers) | None yet | `fork` branch |
+| Diagnostic counters (CRC failures, discarded frames, command drops, …) | Template-sensor frame counter via `on_frame` with `frame_type: []` (commented recipe in `bus.yaml` and the skeletons) | `fork` branch |
+| Jandy AllButton emulator (needs `tx.idle_command`) | None; passive monitoring (`example-passive.yaml`) remains | `fork` branch |
+| Discovery (`generic/discovery.yaml`) | `dump_frames: true`, then analyze offline with `tools/discovery_capture.py` | `fork` branch |
+| Sniffer (`generic/sniffer.yaml`, `sniffer_stats`) | `dump_frames: true`, then `tools/discovery_capture.py` | `fork` branch |
+| `number` platform | A template `number` that calls `rs485_frame.send_frame` | `fork` branch |
+
+Lambda API differences from the fork: the `on_frame` payload is a `std::span<const uint8_t>` (copy
+with `std::vector<uint8_t>(payload.begin(), payload.end())` if you need to keep it), `on_frame` is
+synchronous-only (no `delay:` / `wait_until:` — hand a payload copy to a `script`), and the
+`queue_command_*` / `get_*` hub methods are removed. The `rs485_frame.send_frame` action and button
+`value:` / `command_format` remain. The hub also gains `frame_timeout` and `min_silence` options.
 
 ## Hardware
 
@@ -81,7 +92,7 @@ your rx_pin           --> RO  (RX)
 
 Each controller family ships an `example-device.yaml` — a runnable, fully commented **menu** of every
 optional package available for that controller. **Pick yours from [Available configurations](#available-configurations)
-below first** (Jandy owners: both Jandy files are currently UNTESTED). Then assemble it in the same four
+below first** (Jandy owners: the Jandy file is currently UNTESTED). Then assemble it in the same four
 steps every time:
 
 1. **Copy** the family's `example-device.yaml` into your ESPHome directory and rename it (the name
@@ -94,20 +105,19 @@ steps every time:
 4. **Add your secrets** — `wifi_ssid` / `wifi_password` to `secrets.yaml`. (Remote packages cannot
    contain `!secret`, so `wifi`/`api`/`ota` stay in the device file.)
 
-The device config pulls the package files from this repo at a **pinned release tag**:
+The device config pulls the package files from this repo's `main` branch:
 
 ```yaml
 packages:
   rs485:
     url: https://github.com/b3nj1/rs485_frame-examples
-    ref: VX.X.X
     refresh: 1d
     files:
       - hayward/aqualogic/bus.yaml          # required
       # - hayward/aqualogic/pump-vsp.yaml   # uncomment what you have
 ```
 
-The tag never moves, so an update only happens when you bump `ref:`. **Need to edit a decoder?** Copy
+Each config carries a "Last tested against ESPHome 2026.12.1" note. **Need to edit a decoder?** Copy
 the package files into your config directory and switch those `files:` entries to local `!include`s —
 your edits then stay local. See [CONTRIBUTING.md](CONTRIBUTING.md) for the composition details.
 
@@ -121,37 +131,26 @@ One row per controller family; per-package descriptions and status live in that 
 | Hayward AquaLogic / ProLogic | [hayward/aqualogic/example-device.yaml](hayward/aqualogic/example-device.yaml) | Core (bus, nav buttons, temps, AUX 1-2) tested on hardware; AUX 3-14 and LED bits 9-25 are community-sourced (see file comments) |
 | Hayward AquaLogic / ProLogic — switch-outputs variant | [hayward/aqualogic/example-device-switches.yaml](hayward/aqualogic/example-device-switches.yaml) | Sibling of the file above: toggleable relays (Lights, Filter, AUX 1-14, Valve 3/4, System Off, Service) are single optimistic `switch` entities instead of separate LED + button pairs. Pick one or the other, not both. Config-validated; not yet flashed as this combined file |
 | Jandy AquaLink RS — passive observer | [jandy/aqualink-rs/example-passive.yaml](jandy/aqualink-rs/example-passive.yaml) | **UNTESTED draft** |
-| Jandy AquaLink RS — active AllButton emulator | [jandy/aqualink-rs/example-allbutton.yaml](jandy/aqualink-rs/example-allbutton.yaml) | **UNTESTED draft — transmits** |
 
-> **WARNING — UNTESTED:** The Jandy configurations are 100% untested and speculative. They have never
-> been verified on physical hardware by anyone. The protocol bytes (notably the AllButton ACK third
-> byte `0x80`), device addresses, CRC, and the ~60 ms poll-cycle ACK timing are community
-> reverse-engineering guesses and may be wrong. The AllButton emulator actively transmits, so a wrong
-> guess can disrupt a live controller. Use at your own risk, validate against your own captures, and
-> please open an issue with results.
+> **WARNING — UNTESTED:** The Jandy configuration is 100% untested and speculative. It has never
+> been verified on physical hardware by anyone. The protocol bytes, device addresses, and CRC are
+> community reverse-engineering guesses and may be wrong. Use at your own risk, validate against your
+> own captures, and please open an issue with results.
 
-## Diagnostic tools for an unknown bus
+## Bringing up an unknown bus
 
-If you are bringing up a controller that is not listed above, work through `generic/` in order:
-
-| File | Description |
-|---|---|
-| [generic/discovery.yaml](generic/discovery.yaml) | Passive framing/CRC discovery for a completely unknown bus. Logs candidate `dle`/`stx`/`etx`, the escape scheme, and any matching CRC. Run this first when you don't know the framing bytes. |
-| [generic/sniffer.yaml](generic/sniffer.yaml) | Passive sniffer with `sniffer_stats:` once you know the framing. Logs a periodic per-frame-type table (cadence, unique payloads) to catalog frame types. |
-| [generic/skeleton.yaml](generic/skeleton.yaml) | Starting point for a single monolithic config. Raw-form buttons and `rs485_frame.send_frame` for computed payloads. |
-
-These stay monolithic by design — there are no optional packages to compose for an unknown bus. Once
-you have decoded the bus, package it up following [CONTRIBUTING.md](CONTRIBUTING.md) and submit it.
-Hayward's packaged config set ships its diagnostic tools as an ordinary opt-in
-package instead — `hayward/aqualogic/diagnostics.yaml`, enabled with one commented-out line in
-`hayward/aqualogic/example-device.yaml` — rather than a separate monolithic device config. Other
-packaged families (e.g. Jandy) don't have an equivalent yet.
+If your controller is not listed above, start from [generic/skeleton.yaml](generic/skeleton.yaml), a
+single monolithic config with raw-form buttons and `rs485_frame.send_frame` for computed payloads.
+Set `dump_frames: true` on the hub to log every frame, then analyze the log offline with
+`tools/discovery_capture.py` to find framing, escape scheme and CRC. The on-device `discovery` and
+`sniffer_stats` tools are only on the `fork` branch. Once you have decoded the bus, package it up
+following [CONTRIBUTING.md](CONTRIBUTING.md) and submit it.
 
 ## Sample capture
 
 Not sure what a good run looks like? See a real, annotated capture from a Hayward AquaLogic
-controller, walked from "unknown bus" to decoded frames — discovery + baud sweep, the sniffer table
-on an idle bus and under live remote commands, and a version/ID frame cross-checked against the
+controller, walked from "unknown bus" to decoded frames (captured with the `fork` branch's discovery
+and sniffer tools) — discovery + baud sweep, the sniffer table on an idle bus and under live remote commands, and a version/ID frame cross-checked against the
 controller's Diagnostic screen. Every CRC is verified by hand.
 
 - [captures/hayward-aqualogic-20260529.md](captures/hayward-aqualogic-20260529.md)
