@@ -72,3 +72,18 @@ def test_parses_ansi_colorized_lines(tmp_path):
     lines = parse_log(p, crc_len=2)
     assert len(lines) == 1
     assert lines[0].direction == "TX"
+
+
+def test_long_frame_split_across_dump_lines_is_rejoined(tmp_path):
+    # Stock dump_frames wraps at 32 wire bytes per log line (64 hex chars, same millisecond).
+    full = frame_hex("0102" + "aa" * 40, "0014")
+    assert len(full) > 64
+    p = write_log(
+        tmp_path,
+        ("01:02:03.456", "RX", full[:64]),
+        ("01:02:03.456", "RX", full[64:]),
+        ("01:02:03.500", "RX", frame_hex("0101", "0014")),
+    )
+    lines = parse_log(p, crc_len=2)
+    assert len(lines) == 2
+    assert lines[0].payload == bytes.fromhex("0102" + "aa" * 40)

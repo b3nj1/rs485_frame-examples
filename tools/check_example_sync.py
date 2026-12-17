@@ -2,8 +2,7 @@
 sync on their shared boilerplate.
 
 The two files are siblings: same substitutions:/esphome:/esp32:/logger: blocks, same required
-bus.yaml, same "LED indicators: status" / "Buttons: status-navigation" sections, same
-diagnostics/response-monitor documentation -- but example-device.yaml's "switch-like" LED/Buttons
+bus.yaml, same "LED indicators: status" / "Buttons: status-navigation" sections -- but example-device.yaml's "switch-like" LED/Buttons
 entries are replaced in example-device-switches.yaml by a "Switch outputs" section built on
 switch.yaml/switch_secondary.yaml instead. Nothing has ever mechanically checked that the shared
 parts don't quietly drift apart when one file gets edited and the other doesn't -- this script

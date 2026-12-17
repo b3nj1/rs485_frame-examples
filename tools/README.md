@@ -258,30 +258,27 @@ reappearing).
 
 # validate_examples.py
 
-Runs every entry-point `example-device*.yaml` (and the standalone `generic/*.yaml` configs)
+Runs every entry-point `example-device*.yaml` (and `generic/skeleton.yaml`)
 through a real `esphome config` call — placeholders filled with dummy-but-valid values, every
-independent optional equipment package enabled, `packages:`/`external_components:` pointed at a
-local checkout instead of a released tag. Catches YAML/schema bugs in package files (e.g. a
+independent optional equipment package enabled, `packages:` pointed at this local checkout instead
+of GitHub. Catches YAML/schema bugs in package files (e.g. a
 duplicate top-level key) before they reach a user's build, which nothing else here checks: `pytest`
 above only covers `discovery_capture.py`'s own config format, not these ESPHome device configs.
 
 ```
-pip install esphome   # or: pip install -e /path/to/an/esphome/checkout
-python3 tools/validate_examples.py --esphome-path /path/to/esphome/checkout
+pip install esphome==2026.12.1   # last-tested stock release; rs485_frame is built in
+python3 tools/validate_examples.py
 ```
 
-`--esphome-path` is optional — omit it to validate `external_components:` against whatever
-released tag is currently pinned (a real network fetch) instead of a local checkout. `--examples-ref`
-defaults to this repo's current HEAD commit; pass a released tag to instead validate exactly what a
-user pulling that tag would get. Run automatically in CI (`.github/workflows/tests.yml`) against
-the `b3nj1/esphome` fork's matching branch.
+`--examples-ref` defaults to this repo's current HEAD commit. Run automatically in CI
+(`.github/workflows/tests.yml`) against stock ESPHome 2026.12.1, the last-tested release; bump the
+pin there to test a newer one.
 
 # check_example_sync.py
 
 `hayward/aqualogic/example-device.yaml` and `example-device-switches.yaml` are siblings: same
 `substitutions:`/`esphome:`/`esp32:`/`logger:` blocks, same required `bus.yaml`, same "LED
-indicators: status" / "Buttons: status-navigation" sections, same diagnostics/response-monitor
-documentation — but the switches-flavor file replaces the "switch-like" LED/Buttons entries with a
+indicators: status" / "Buttons: status-navigation" sections, but the switches-flavor file replaces the "switch-like" LED/Buttons entries with a
 "Switch outputs" section built on `switch.yaml`/`switch_secondary.yaml`. This script checks the two
 files don't quietly drift apart on the parts that are supposed to stay identical.
 

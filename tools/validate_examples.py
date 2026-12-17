@@ -1,32 +1,23 @@
 """Validate every entry-point example device config through a real `esphome config` run.
 
 Bundled example-device*.yaml files are templates: GPIOXX/BOARDXX/VARIANTXX placeholders,
-`!secret` wifi creds, and a `packages:` block pinned to a released rs485_frame-examples/esphome
-tag. None of that is directly esphome-loadable, so nothing has ever mechanically checked that
+`!secret` wifi creds, and a `packages:` block that pulls this repo from GitHub. None of that is directly esphome-loadable, so nothing has ever mechanically checked that
 these files are valid ESPHome config -- errors (bad YAML structure, schema violations, typos in
 package paths) only ever surfaced when a user copied one and it failed to build. This script
 closes that gap: for each entry-point config, it substitutes concrete placeholder values, points
-`packages:`/`external_components:` at a local checkout instead of a released tag (so it tests the
-change actually being made, not last release), enables every independent optional equipment
+`packages:` at this repo's local checkout instead of GitHub (so it tests the change actually being
+made, not last release), enables every independent optional equipment
 package, and runs `esphome config` against the result.
 
-Requires the `esphome` package installed (e.g. `pip install esphome`, or `pip install -e` a local
-esphome checkout) -- not a listed dependency of this repo, since only this script needs it.
+Requires the `esphome` package installed (`pip install esphome`; the rs485_frame component is
+built into stock ESPHome, so no external_components are used or patched) -- not a listed dependency of this repo, since only this script needs it.
 
 Usage:
-    python3 tools/validate_examples.py \\
-        --esphome-path /path/to/esphome/checkout \\
-        [--examples-ref <branch-or-sha>]
+    python3 tools/validate_examples.py [--examples-ref <branch-or-sha>]
 
---esphome-path points `external_components:` at a local esphome checkout's `esphome/components`
-directory (via `type: local`) instead of a released `github://b3nj1/esphome@vX.Y.Z` tag -- so this
-validates a component change before it's tagged. Omit it to validate against the pinned released
-tag instead (a real network fetch).
-
---examples-ref points the `packages:` block's `url:`/`ref:` at this repo's own working copy
-(file://<repo root>) at the given ref (default: current HEAD commit) instead of its pinned
-released tag -- so a package file change is validated before it's tagged too. Pass an explicit
-tag to instead validate exactly what a user would pull today.
+--examples-ref points the `packages:` block's `url:` at this repo's own working copy
+(file://<repo root>) at the given ref (default: current HEAD commit) -- the checked-in `packages:` block has no `ref:`
+line, so one is inserted. This validates a package file change before it's merged.
 """
 
 import argparse
@@ -49,25 +40,17 @@ PLACEHOLDER_SUBS = {
 
 # Entry-point configs to validate, and the exact commented-out lines (verbatim, minus the leading
 # "# ") to uncomment for maximal coverage. These are the independent, non-conflicting optional
-# equipment/diagnostic packages -- NOT the mutually-exclusive button/response_monitor variant
+# equipment packages -- NOT the mutually-exclusive button variant
 # snippets further down those same files, which are illustrative alternatives meant to be picked
 # one at a time by a human, not all enabled together.
 ENTRY_CONFIGS = {
     "hayward/aqualogic/example-device.yaml": [
         "- hayward/aqualogic/pump-vsp.yaml        # Variable-speed pump — Status: tested",
         "- hayward/aqualogic/heater.yaml          # Gas/heat-pump heater — Status: tested",
-        "- hayward/aqualogic/diagnostics.yaml     # Diagnostic stats table + frame dump — Status: tested",
     ],
     "hayward/aqualogic/example-device-switches.yaml": [
         "- hayward/aqualogic/pump-vsp.yaml        # Variable-speed pump — Status: tested",
         "- hayward/aqualogic/heater.yaml          # Gas/heat-pump heater — Status: tested",
-        "- hayward/aqualogic/diagnostics.yaml     # Diagnostic stats table + frame dump — Status: tested",
-    ],
-    "jandy/aqualink-rs/example-allbutton.yaml": [
-        "- jandy/aqualink-rs/leds-display.yaml    # Panel LEDs + display — Status: UNTESTED",
-        "- jandy/aqualink-rs/swg.yaml             # Salt chlorinator — Status: UNTESTED",
-        "- jandy/aqualink-rs/epump.yaml           # Variable-speed ePump — Status: UNTESTED",
-        "- jandy/aqualink-rs/heater.yaml          # Heater error — Status: UNTESTED",
     ],
     "jandy/aqualink-rs/example-passive.yaml": [
         "- jandy/aqualink-rs/leds-display.yaml    # Panel LEDs + display — Status: UNTESTED",
@@ -75,18 +58,14 @@ ENTRY_CONFIGS = {
         "- jandy/aqualink-rs/epump.yaml           # Variable-speed ePump — Status: UNTESTED",
         "- jandy/aqualink-rs/heater.yaml          # Heater error — Status: UNTESTED",
     ],
-    "generic/discovery.yaml": [],
-    "generic/sniffer.yaml": [],
     "generic/skeleton.yaml": [],
 }
 
 SECRETS_YAML = 'wifi_ssid: "test"\nwifi_password: "testtest"\n'
 
-EXTERNAL_COMPONENTS_RE = re.compile(
-    r"- source: github://b3nj1/esphome@v[0-9][^\n]*\n(\s*)components: \[rs485_frame\]"
-)
 PACKAGES_URL_RE = re.compile(
-    r"url: https://github\.com/b3nj1/rs485_frame-examples\n(\s*)ref: v[0-9][^\n]*"
+    r"^([ \t]*)url: https://github\.com/b3nj1/rs485_frame-examples[^\n]*(?:\n[ \t]*ref: [^\n]*)?",
+    re.MULTILINE,
 )
 
 
@@ -98,31 +77,14 @@ def patch_placeholders(text: str) -> str:
     return text
 
 
-def patch_local_component(text: str, esphome_path: Path) -> str:
-    def repl(m: re.Match) -> str:
-        indent = m.group(1)
-        return (
-            "- source:\n"
-            f"{indent}    type: local\n"
-            f"{indent}    path: {esphome_path / 'esphome' / 'components'}\n"
-            f"{indent}components: [rs485_frame]"
-        )
-
-    new_text, n = EXTERNAL_COMPONENTS_RE.subn(repl, text)
-    if n == 0:
-        raise RuntimeError("could not find external_components: block to patch")
-    return new_text
-
-
 def patch_local_packages(text: str, examples_ref: str) -> str:
     def repl(m: re.Match) -> str:
         indent = m.group(1)
-        return f"url: file://{REPO_ROOT}\n{indent}ref: {examples_ref}"
+        return f"{indent}url: file://{REPO_ROOT}\n{indent}ref: {examples_ref}"
 
     new_text, n = PACKAGES_URL_RE.subn(repl, text)
     if n == 0:
-        # Standalone configs (generic/discovery.yaml, generic/sniffer.yaml, generic/skeleton.yaml)
-        # have no packages: block at all -- nothing to patch.
+        # Standalone configs (generic/skeleton.yaml) have no packages: block at all -- nothing to patch.
         return text
     return new_text
 
@@ -139,15 +101,12 @@ def enable_optional_lines(text: str, lines_to_enable: list[str]) -> str:
 def validate_one(
     rel_path: str,
     lines_to_enable: list[str],
-    esphome_path: Path | None,
     examples_ref: str,
     workdir: Path,
 ) -> tuple[bool, str]:
     src = REPO_ROOT / rel_path
     text = src.read_text()
     text = patch_placeholders(text)
-    if esphome_path is not None:
-        text = patch_local_component(text, esphome_path)
     text = patch_local_packages(text, examples_ref)
     text = enable_optional_lines(text, lines_to_enable)
 
@@ -168,12 +127,6 @@ def validate_one(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--esphome-path",
-        type=Path,
-        default=None,
-        help="Local esphome checkout to validate external_components against (default: pinned released tag).",
-    )
     parser.add_argument(
         "--examples-ref",
         default=None,
@@ -198,7 +151,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="rs485_frame_validate_") as tmp:
         workdir = Path(tmp)
         for rel_path, lines_to_enable in ENTRY_CONFIGS.items():
-            ok, output = validate_one(rel_path, lines_to_enable, args.esphome_path, examples_ref, workdir)
+            ok, output = validate_one(rel_path, lines_to_enable, examples_ref, workdir)
             status = "OK" if ok else "FAIL"
             print(f"[{status}] {rel_path}")
             if not ok:
