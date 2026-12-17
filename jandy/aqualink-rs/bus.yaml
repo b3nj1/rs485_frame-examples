@@ -4,9 +4,8 @@
 # Every Jandy AquaLink RS file in this directory is 100% UNTESTED. It has NEVER
 # been verified on physical hardware by anyone. The protocol bytes, frame types,
 # device addresses, CRC, and timing are community reverse-engineering GUESSES and
-# may be wrong. The AllButton emulator (allbutton.yaml) actively TRANSMITS, so a
-# wrong guess can disrupt a live controller. Validate every byte against your own
-# captures before enabling transmission, and please open an issue with results.
+# may be wrong. Validate every byte against your own
+# captures before enabling any transmission, and please open an issue with results.
 # =============================================================================
 #
 # Jandy AquaLink RS — bus (UNTESTED DRAFT)
@@ -15,8 +14,7 @@
 # Status:      UNTESTED-draft
 # Tested on:   (none — community reverse-engineering only)
 # Bus:         9600 baud, 8N1
-# Owns frames: framing/CRC only; passive base (sniffer_only). Active emulation is
-#              added by allbutton.yaml.
+# Owns frames: framing/CRC only; passive base (sniffer_only).
 # Offsets:     payload-relative — payload[0..1] = frame_type, data starts at payload[2]
 # References:  Envelope (DLE STX <data> <checksum> DLE ETX):
 #                https://wiki.jmehan.com/display/KNOW/Jandy+Pool+Heater
@@ -32,8 +30,9 @@
 # observer (sniffer_only: true). The uart: block (including the optional
 # flow_control_pin) lives in the device config, not here. Optional packages
 # (leds-display.yaml, swg.yaml, epump.yaml, heater.yaml) add decoders via
-# `id: !extend pool`; allbutton.yaml converts the hub to an active AllButton
-# emulator. Both example device configs in this directory show the wiring.
+# `id: !extend pool`. example-passive.yaml in this directory shows the wiring.
+# The active AllButton emulator is not in the stock component; use the `fork`
+# branch of this repo for it.
 #
 # escape: the Jandy DLE-stuffing scheme is unverified; escape_byte 0x00 mirrors
 # the Hayward convention and is a guess. If captures show doubled DLEs (10 10),
@@ -43,7 +42,7 @@ rs485_frame:
   - id: pool
     uart_id: pool_uart
     sniffer_only: true         # passive base: never transmits, so no tx.gate needed
-    dump_frames: false         # set true during discovery; logs every frame at DEBUG
+    dump_frames: false         # set true for bring-up; logs every frame at DEBUG
     max_frame_length: 256      # iAqualinkTouch sends packets > 128 bytes
     framing:
       escape:
@@ -53,32 +52,3 @@ rs485_frame:
       type: sum8
       rx_accept: [header_inclusive]
       tx_variant: header_inclusive
-
-text_sensor:
-  # Hub diagnostic: most recently validated frame type as a 4-hex string.
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Last Frame Type"
-
-sensor:
-  # Diagnostic counters. state_class / unit_of_measurement / entity_category
-  # are supplied automatically per decode value.
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Frames Received"
-    decode: frames_received
-
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "CRC Failures"
-    decode: crc_failures
-
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Discarded Frames"
-    decode: discarded_frames
-
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Bus Poll Interval"
-    decode: last_keepalive_ms

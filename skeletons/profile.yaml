@@ -14,6 +14,8 @@
 #   - <Name (@handle)> — <contribution>  <link>
 # =============================================================================
 #
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+#
 # Optional package skeleton. Copy to <vendor>/<controller-family>/<name>.yaml.
 # An optional package is keyed on the frame_type(s) it OWNS (either direction).
 # It adds to the shared hub via `id: !extend <hub_id>` and ships only its own
