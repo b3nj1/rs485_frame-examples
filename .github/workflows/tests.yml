@@ -21,8 +21,7 @@ jobs:
     # Runs every entry-point example-device*.yaml through a real `esphome config`
     # (schema validation, no compile) so package-file bugs -- bad YAML structure, schema
     # violations, typos in package paths -- surface here instead of in a user's build.
-    # Checks out the b3nj1/esphome fork's matching branch (falling back to its primary
-    # branch) so this validates the component change actually being made, not last release.
+    # Validates against the rs485_frame component as shipped in stock ESPHome (no external_components).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,15 +31,11 @@ jobs:
         with:
           python-version: "3.12"  # esphome requires >=3.12; the pytest job above doesn't install
                                    # esphome so it can stay on 3.11
-      - name: Checkout matching esphome branch
-        run: |
-          BRANCH="${{ github.head_ref || github.ref_name }}"
-          git clone --depth 1 --branch "$BRANCH" https://github.com/b3nj1/esphome.git esphome \
-            || git clone --depth 1 --branch rs485_frame https://github.com/b3nj1/esphome.git esphome
-      - run: pip install -e ./esphome
-      - run: python3 tools/validate_examples.py --esphome-path "$GITHUB_WORKSPACE/esphome"
+      # Last-tested stock ESPHome release. Bump this pin to test a newer release.
+      - run: pip install esphome==2026.12.1
+      - run: python3 tools/validate_examples.py
         working-directory: rs485_frame-examples
-      - run: python3 tools/validate_switch_standalone.py --esphome-path "$GITHUB_WORKSPACE/esphome"
+      - run: python3 tools/validate_switch_standalone.py
         working-directory: rs485_frame-examples
       - name: Check example-device.yaml / example-device-switches.yaml stay in sync
         run: python3 tools/check_example_sync.py

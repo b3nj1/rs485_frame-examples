@@ -33,6 +33,8 @@ _LOG_LINE_RE = re.compile(
 # "[18:03:16.291]\x1b[0;36m[D][rs485_frame:335]: RX ...\x1b[0m" -- strip these before matching,
 # or _LOG_LINE_RE's literal "][D]" never matches and the whole capture silently parses to zero
 # lines (no error raised).
+_DUMP_LINE_HEX = 64  # stock dump_frames wraps at 32 wire bytes per log line
+
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -94,6 +96,10 @@ def parse_log(
     path: Path, crc_len: int, escape_mode: str = "double", escape_byte: Optional[int] = None
 ) -> list[LogLine]:
     lines: list[LogLine] = []
+    # Stock rs485_frame's dump_frames logs a frame longer than 32 wire bytes as several
+    # consecutive "RX <hex>" lines (64 hex chars each, same millisecond). Collect raw entries
+    # first, then rejoin those continuation lines into one frame.
+    entries: list[list] = []  # [line_no, ts, dir, hex]
     with open(path, "r", errors="replace") as f:
         for line_no, text in enumerate(f, start=1):
             text = _ANSI_RE.sub("", text)
@@ -106,15 +112,27 @@ def parse_log(
                 + int(m.group("s"))
                 + int(m.group("ms")) / 1000.0
             )
-            raw_hex = m.group("hex")
-            payload: Optional[bytes]
-            try:
-                raw = hex_to_bytes(raw_hex)
-                body = destuff(raw, escape_mode=escape_mode, escape_byte=escape_byte)
-                payload = body[: len(body) - crc_len] if crc_len > 0 else body
-            except (MalformedFrame, ValueError):
-                payload = None
-            lines.append(LogLine(line_no, ts, m.group("dir"), raw_hex, payload))
+            direction, raw_hex = m.group("dir"), m.group("hex")
+            prev = entries[-1] if entries else None
+            if (
+                prev is not None
+                and prev[2] == direction
+                and prev[1] == ts
+                and len(prev[3]) % _DUMP_LINE_HEX == 0
+                and not prev[3].lower().endswith("1003")
+            ):
+                prev[3] += raw_hex
+            else:
+                entries.append([line_no, ts, direction, raw_hex])
+    for line_no, ts, direction, raw_hex in entries:
+        payload: Optional[bytes]
+        try:
+            raw = hex_to_bytes(raw_hex)
+            body = destuff(raw, escape_mode=escape_mode, escape_byte=escape_byte)
+            payload = body[: len(body) - crc_len] if crc_len > 0 else body
+        except (MalformedFrame, ValueError):
+            payload = None
+        lines.append(LogLine(line_no, ts, direction, raw_hex, payload))
     return lines
 
 
