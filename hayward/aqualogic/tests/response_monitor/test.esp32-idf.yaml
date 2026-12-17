@@ -1,0 +1,18 @@
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+packages:
+  common: !include common.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+uart:
+  id: pool_uart
+  tx_pin: GPIO16
+  rx_pin: GPIO17
+  baud_rate: 19200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 2

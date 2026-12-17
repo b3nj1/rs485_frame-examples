@@ -38,6 +38,11 @@ defaults:
 button:
   - platform: rs485_frame
     rs485_frame_id: pool
+    # Derived id: btn_ + button_name lowercased, characters other than a-z, 0-9 and space
+    # dropped, spaces -> "_" (e.g. "Pool Button (Secondary)" -> btn_pool_button_secondary).
+    # Optional packages such as response_monitor*.yaml attach to this button with
+    # `id: !extend` knowing only button_name, so keep button_names distinct after that mapping.
+    id: "btn_${button_name | lower | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789 ') | join | replace(' ', '_')}"
     name: "${button_name}"
     value: ${button_command}
     disabled_by_default: ${disabled_by_default}

@@ -309,6 +309,110 @@ packages:
       #     btn_postamble: [0x00]
       #     disabled_by_default: "true"
 
+      # -----------------------------------------------------------------------------
+      # Response monitor — live trigger -> response confirmation (advanced, most users
+      # won't need this). Confirms a button press actually took effect by watching for
+      # the expected LED-mask or display change, and exposes success/fail/timeout counters
+      # plus on_confirmed/on_failed hook scripts (see "Optional: response monitor hooks"
+      # below the packages: block).
+      # -----------------------------------------------------------------------------
+      #
+      # Entries below follow the same order as the Switch outputs / status-navigation lists
+      # above. response_monitor_fields.yaml is required by every entry below -- add this ONE
+      # line, no matter how many entries you enable. Add it, and whichever specific entries you
+      # want, to the packages.rs485.files list above (anywhere after the corresponding
+      # button/switch include) -- not here.
+      # - path: hayward/aqualogic/response_monitor_fields.yaml
+      #
+      # NOTE: the monitors attach to a button by an id derived from its name. switch.yaml's and
+      # switch_secondary.yaml's internal button derives that id from switch_name the same way
+      # button.yaml derives it from button_name, so button_name: "Filter" below resolves to the
+      # Filter switch's internal button. Entries below are unmodified from example-device.yaml --
+      # same button_name labels, same bits.
+      #
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "filter", button_name: "Filter", bit: "${bit_filter}" }
+      #
+      # Pool Spa Mode: the protocol supports a 3-way cycle (Pool / Spa / Spillover), not just the
+      # 2-way Pool/Spa most systems have; only two of the three bits flip on any given press, so
+      # the mask covers all three to catch a press regardless of which pair moved. Needs
+      # response_monitor_mask.yaml, not response_monitor.yaml -- bit: only expresses one bit.
+      # - path: hayward/aqualogic/response_monitor_mask.yaml
+      #   vars: { monitor_name: "pool_spa_mode", button_name: "Pool Spa Mode", mask: 0x8018 }
+      #
+      # Menu/Left/Right are unconditionally reliable; Plus/Minus confirmation is best-effort (see
+      # response_monitor_display.yaml's header for the blink-gating caveat).
+      # - path: hayward/aqualogic/response_monitor_display.yaml
+      #   vars: { monitor_name: "plus", button_name: "Plus" }
+      # - path: hayward/aqualogic/response_monitor_display.yaml
+      #   vars: { monitor_name: "minus", button_name: "Minus" }
+      # - path: hayward/aqualogic/response_monitor_display.yaml
+      #   vars: { monitor_name: "menu", button_name: "Menu" }
+      # - path: hayward/aqualogic/response_monitor_display.yaml
+      #   vars: { monitor_name: "right", button_name: "Right" }
+      # - path: hayward/aqualogic/response_monitor_display.yaml
+      #   vars: { monitor_name: "left", button_name: "Left" }
+      #
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "lights", button_name: "Lights", bit: "${bit_lights}" }
+      #
+      # Service: checks only the Service LED bit turning on. Service mode is a safety mode, so
+      # other equipment (Filter included) may switch off as an expected side effect of the same
+      # press -- that's normal, not a false result, and isn't part of what this entry checks.
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "service", button_name: "Service", bit: "${bit_service}" }
+      #
+      # System Off (wireless): no example yet -- captures show it toggling two bits together
+      # (System Off plus, unexpectedly, Filter) but from too few presses to commit a mask value.
+      # Confirm against your own bus, then add an entry via response_monitor_mask.yaml.
+      #
+      # AUX 1-14 and Valve 3/4 each map 1:1 to their own led.yaml bit.
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux1", button_name: "AUX 1", bit: "${bit_aux1}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux2", button_name: "AUX 2", bit: "${bit_aux2}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux3", button_name: "AUX 3", bit: "${bit_aux3}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux4", button_name: "AUX 4", bit: "${bit_aux4}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux5", button_name: "AUX 5", bit: "${bit_aux5}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux6", button_name: "AUX 6", bit: "${bit_aux6}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux7", button_name: "AUX 7", bit: "${bit_aux7}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux8", button_name: "AUX 8", bit: "${bit_aux8}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux9", button_name: "AUX 9", bit: "${bit_aux9}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux10", button_name: "AUX 10", bit: "${bit_aux10}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux11", button_name: "AUX 11", bit: "${bit_aux11}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux12", button_name: "AUX 12", bit: "${bit_aux12}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux13", button_name: "AUX 13", bit: "${bit_aux13}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "aux14", button_name: "AUX 14", bit: "${bit_aux14}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "valve3", button_name: "Valve 3", bit: "${bit_valve3}" }
+      # - path: hayward/aqualogic/response_monitor.yaml
+      #   vars: { monitor_name: "valve4", button_name: "Valve 4", bit: "${bit_valve4}" }
+
+# --- Optional: response monitor hooks (commented out) ---
+# Each response monitor above declares two empty scripts, <monitor_name>_on_confirmed and
+# <monitor_name>_on_failed, run when a press is confirmed or fails/times out. Add actions with
+# !extend (the actions you list are appended). Example for the "lights" monitor:
+#
+# script:
+#   - id: !extend lights_on_confirmed
+#     then:
+#       - logger.log: "Lights button confirmed"
+#   - id: !extend lights_on_failed
+#     then:
+#       - logger.log: "Lights button did not confirm"
+
 # --- Optional: frame counter (commented out) ---
 # The stock component has no diagnostic sensor platforms. For a simple count of validated frames,
 # bump a global from an on_frame handler with `frame_type: []` (matches every frame) and expose it

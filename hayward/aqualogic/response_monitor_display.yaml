@@ -1,0 +1,216 @@
+# =============================================================================
+# Hayward AquaLogic / ProLogic — per-button response-monitor package (display-text buttons)
+# -----------------------------------------------------------------------------
+# Role: package as template
+#
+# For a button whose only observable effect is a change of the on-screen display text: Menu,
+# Left, Right (and, best effort, Plus/Minus). Counters: <button_name> Confirm Success / Fail /
+# Timeout.
+#   Success  the 40-character display text differs from the text before the press
+#   Fail     display text was seen in the window but never differed
+#   Timeout  no display text arrived in the window
+# Text arrives on 01 03 and in the text block of 04 0A, whichever comes first.
+#
+# Blink: each character's bit 7 is a blink flag. By default it is IGNORED when comparing, so a
+# blinking cursor flipping phase does not count as a response; set compare_blink: "true" to
+# compare the raw bytes (the fork compares raw bytes).
+# Plus/Minus: their effect only shows while a value is blinking for edit; a Fail/Timeout on
+# them outside that state does not mean the press was lost.
+# Do NOT use this for Lights/Filter etc.: display latency for those reached 1.2-1.6 s; use an
+# LED monitor.
+#
+# REQUIRES response_monitor_fields.yaml included exactly once, BEFORE any monitor include.
+#
+# DRAFT — YAML-only response monitor for the stock rs485_frame component (ESPHome 2026.12+).
+# Declared the same way as the fork-branch package of the same name (same file path, same vars,
+# same sensors), so a device config can move between the two lines unchanged. How it differs:
+#   - Implemented with globals, scripts, template sensors and on_frame lambdas; the component
+#     has no response_monitor: key on this line.
+#   - The window is armed at the button PRESS, not at the actual wire transmit (stock exposes no
+#     TX callback). The press-to-TX delay is at most one 01 01 keep-alive period (~100 ms typical,
+#     ~170 ms p99), so the total window is  window + tx_skew  (see the vars below).
+#   - Only presses of THIS button arm it. The fork also arms on any TX with the same bytes
+#     (Home Assistant switches, other automations); here use the button, or call button.press.
+#   - Sniffer-only / TX-disabled hubs still fire on_press, so every press counts as a Timeout.
+#     Nothing in YAML can detect that; do not include monitors on a listen-only device.
+#   - With tx.queue_policy: replace_latest, a second press before the first is sent replaces it on
+#     the wire but both presses fire on_press: the first occurrence is closed (usually as Timeout
+#     or Fail) and the second re-arms (restart semantics).
+#   - The button must come from button.yaml / secondary_button.yaml in this repo, which give each
+#     button a derived id (btn_ + button_name lowercased, characters other than a-z, 0-9 and
+#     space dropped, spaces -> "_") that this package extends. button_name must match that
+#     include exactly.
+#   - Hooks: instead of on_confirmed:/on_failed: keys on a response_monitor: entry, two no-op
+#     scripts exist per monitor; add actions to them with !extend (merging appends your actions):
+#         script:
+#           - id: !extend lights_on_confirmed     # <monitor_name>_on_confirmed
+#             then:
+#               - logger.log: "Lights button confirmed"
+#           - id: !extend lights_on_failed        # runs for Fail AND Timeout
+#             then:
+#               - logger.log: "Lights button did not confirm"
+#   - Not available: retry, not_applicable/orphan counters, frame trace.
+#   - Rolling confirmation is checked against the ambient value at press time: the last value seen
+#     before the press (from 01 02 and the LED block of 04 0A, whichever arrives first).
+#
+# Required vars:
+#   monitor_name  Short, id-safe name (e.g. "menu"), no spaces.
+#   button_name   Name of a button.yaml / secondary_button.yaml include, exactly as given there.
+#
+# Optional vars:
+#   window                Response window after the transmit (default: 400ms, as the fork).
+#   tx_skew               Added for the press-to-transmit delay (default: 250ms; total 650 ms).
+#   compare_blink         "true" to count blink-flag changes as changes (default: "false").
+#   disabled_by_default   Hide the counters in HA by default (default: "true").
+#
+# Cost: see response_monitor_mask.yaml; add 40 bytes of RAM for the text baseline.
+# =============================================================================
+
+defaults:
+  monitor_name: "example"
+  button_name: "Menu"
+  window: 400ms
+  tx_skew: 250ms
+  compare_blink: "false"
+  disabled_by_default: "true"
+
+rs485_frame:
+  - id: !extend pool
+    on_frame:
+      - frame_type: [[0x01, 0x03], [0x04, 0x0A]]
+        then:
+          - lambda: |-
+              uint8_t st = id(rm_${monitor_name}_st);
+              if (!(st & 1) || !(id(rm_in_frame) & 2)) return;
+              if (!(st & 8)) {                      // no ambient at press time: adopt this one
+                id(rm_${monitor_name}_base) = id(rm_text);
+                id(rm_${monitor_name}_st) = st | 8 | 4;
+                return;
+              }
+              st |= 4;                              // the field was seen in the window
+              // bit 7 of each character is the blink flag; ignore it unless compare_blink is true
+              const uint8_t cmp = ${compare_blink} ? 0xFF : 0x7F;
+              for (size_t k = 0; k < 40; k++) {
+                if ((id(rm_text)[k] ^ id(rm_${monitor_name}_base)[k]) & cmp) { st |= 2; break; }
+              }
+              id(rm_${monitor_name}_st) = st;
+          - if:
+              condition:
+                lambda: "return (id(rm_${monitor_name}_st) & 3) == 3;"
+              then:
+                - script.stop: rm_${monitor_name}_timer
+                - script.execute: rm_${monitor_name}_close
+
+globals:
+  - id: rm_${monitor_name}_st      # bit0 armed, bit1 hit (confirmed), bit2 field seen, bit3 baseline valid
+    type: uint8_t
+    initial_value: "0"
+  - id: rm_${monitor_name}_base
+    type: std::array<uint8_t, 40>
+  - id: rm_${monitor_name}_n_ok
+    type: uint32_t
+    initial_value: "0"
+  - id: rm_${monitor_name}_n_fail
+    type: uint32_t
+    initial_value: "0"
+  - id: rm_${monitor_name}_n_tmo
+    type: uint32_t
+    initial_value: "0"
+  - id: rm_${monitor_name}_out     # last resolved outcome: 1 confirmed, 2 fail, 3 timeout
+    type: uint8_t
+    initial_value: "0"
+
+# Hook scripts (no-ops). Add actions with `script: - id: !extend <monitor_name>_on_confirmed`
+# (see the header). on_failed runs for both fail and timeout.
+script:
+  - id: ${monitor_name}_on_confirmed
+    then:
+      - lambda: ";"
+  - id: ${monitor_name}_on_failed
+    then:
+      - lambda: ";"
+  # Closes the open occurrence (if any), counts it, publishes, runs the hook.
+  - id: rm_${monitor_name}_close
+    mode: queued
+    then:
+      - lambda: |-
+          uint8_t st = id(rm_${monitor_name}_st);
+          id(rm_${monitor_name}_out) = 0;
+          if (!(st & 1)) return;
+          id(rm_${monitor_name}_st) = st & ~1;
+          if (st & 2) {
+            id(rm_${monitor_name}_out) = 1;
+            id(rm_${monitor_name}_s_ok).publish_state(++id(rm_${monitor_name}_n_ok));
+          } else if (st & 4) {
+            id(rm_${monitor_name}_out) = 2;
+            id(rm_${monitor_name}_s_fail).publish_state(++id(rm_${monitor_name}_n_fail));
+          } else {
+            id(rm_${monitor_name}_out) = 3;
+            id(rm_${monitor_name}_s_tmo).publish_state(++id(rm_${monitor_name}_n_tmo));
+          }
+      - if:
+          condition:
+            lambda: "return id(rm_${monitor_name}_out) == 1;"
+          then:
+            - script.execute: ${monitor_name}_on_confirmed
+      - if:
+          condition:
+            lambda: "return id(rm_${monitor_name}_out) >= 2;"
+          then:
+            - script.execute: ${monitor_name}_on_failed
+  # Response window, measured from the press (the TX happens at the next keep-alive).
+  # Restart mode: a re-press restarts it.
+  - id: rm_${monitor_name}_timer
+    mode: restart
+    then:
+      - delay: ${window}
+      - delay: ${tx_skew}
+      - script.execute: rm_${monitor_name}_close
+
+button:
+  - id: !extend btn_${button_name | lower | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789 ') | join | replace(' ', '_')}
+    on_press:
+      - script.execute: rm_${monitor_name}_close   # resolve a still-open earlier press
+      - lambda: |-
+          id(rm_${monitor_name}_st) = 1 | ((id(rm_have) & 2) ? 8 : 0);
+          id(rm_${monitor_name}_base) = id(rm_text);
+      - script.execute: rm_${monitor_name}_timer
+
+sensor:
+  - platform: template
+    id: rm_${monitor_name}_s_ok
+    name: "${button_name} Confirm Success"
+    accuracy_decimals: 0
+    unit_of_measurement: "occurrences"
+    state_class: total_increasing
+    entity_category: diagnostic
+    disabled_by_default: ${disabled_by_default}
+    update_interval: never
+  - platform: template
+    id: rm_${monitor_name}_s_fail
+    name: "${button_name} Confirm Fail"
+    accuracy_decimals: 0
+    unit_of_measurement: "occurrences"
+    state_class: total_increasing
+    entity_category: diagnostic
+    disabled_by_default: ${disabled_by_default}
+    update_interval: never
+  - platform: template
+    id: rm_${monitor_name}_s_tmo
+    name: "${button_name} Confirm Timeout"
+    accuracy_decimals: 0
+    unit_of_measurement: "occurrences"
+    state_class: total_increasing
+    entity_category: diagnostic
+    disabled_by_default: ${disabled_by_default}
+    update_interval: never
+
+# Counters start at 0 (the fork's sensors report 0 from boot).
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          id(rm_${monitor_name}_s_ok).publish_state(0);
+          id(rm_${monitor_name}_s_fail).publish_state(0);
+          id(rm_${monitor_name}_s_tmo).publish_state(0);

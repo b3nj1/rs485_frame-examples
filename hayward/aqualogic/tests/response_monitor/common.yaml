@@ -1,0 +1,64 @@
+# Config-validation / compile harness for the response_monitor*.yaml packages. Not a
+# user-facing example. Exercises two LED-bit monitors (one on a secondary button with a punctuated
+# name), an LED-mask monitor, and two display monitors.
+substitutions:
+  name: rs485-frame-rm-test
+  cmd_preamble: [0x00, 0x83, 0x01]
+  cmd_postamble: [0x00]
+  cmd_element_bytes: "1"
+  cmd_endian: "big"
+  secondary_cmd_preamble: [0x00, 0x02]
+  secondary_cmd_postamble: []
+  secondary_cmd_element_bytes: "1"
+  bit_lights: 6
+  bit_filter: 5
+
+esphome:
+  name: ${name}
+
+logger:
+
+packages:
+  bus: !include ../../bus.yaml
+  btn_lights: !include
+    file: ../../button.yaml
+    vars: { button_name: "Lights", button_command: [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00] }
+  btn_pool_spa_mode: !include
+    file: ../../button.yaml
+    vars: { button_name: "Pool Spa Mode", button_command: [0x40, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00] }
+  btn_menu: !include
+    file: ../../button.yaml
+    vars: { button_name: "Menu", button_command: [0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00] }
+  btn_left: !include
+    file: ../../button.yaml
+    vars: { button_name: "Left", button_command: [0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00] }
+  # Default button_name "Pool Button (Secondary)" exercises the id sanitizing (punctuation dropped).
+  btn_service_secondary: !include
+    file: ../../secondary_button.yaml
+    vars: { button_command: [0x08, 0x00, 0x08, 0x00] }
+  rm_fields: !include ../../response_monitor_fields.yaml
+  rm_lights: !include
+    file: ../../response_monitor.yaml
+    vars: { monitor_name: "lights", button_name: "Lights", bit: "${bit_lights}" }
+  rm_pool_spa_mode: !include
+    file: ../../response_monitor_mask.yaml
+    vars: { monitor_name: "pool_spa_mode", button_name: "Pool Spa Mode", mask: 0x8018 }
+  rm_menu: !include
+    file: ../../response_monitor_display.yaml
+    vars: { monitor_name: "menu", button_name: "Menu" }
+  rm_left: !include
+    file: ../../response_monitor_display.yaml
+    vars: { monitor_name: "left", button_name: "Left" }
+
+  rm_service_secondary: !include
+    file: ../../response_monitor.yaml
+    vars: { monitor_name: "service_secondary", button_name: "Pool Button (Secondary)", bit: 13 }
+
+# Hook example (mirrors the header of response_monitor_mask.yaml).
+script:
+  - id: !extend lights_on_confirmed
+    then:
+      - logger.log: "Lights button confirmed"
+  - id: !extend lights_on_failed
+    then:
+      - logger.log: "Lights button did not confirm"

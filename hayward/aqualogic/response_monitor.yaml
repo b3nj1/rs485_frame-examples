@@ -1,0 +1,42 @@
+# =============================================================================
+# Hayward AquaLogic / ProLogic — per-button response-monitor package
+# -----------------------------------------------------------------------------
+# Role: package as template
+#
+# Confirms a button press by watching for its LED bit changing (advanced, most users won't
+# need this). Include once per button. Exposes three diagnostic counters:
+# <button_name> Confirm Success / Fail / Timeout. Same behavior as response_monitor_mask.yaml
+# with a single bit (this file simply includes it with mask = 1 << bit); see that file's header
+# for the success/fail/timeout rules and every difference from the fork-branch package.
+#
+# REQUIRES response_monitor_fields.yaml included exactly once, BEFORE any monitor include.
+#
+# Required vars:
+#   monitor_name  Short, id-safe name (e.g. "lights"), no spaces.
+#   button_name   Name of a button.yaml / secondary_button.yaml include, exactly as given there.
+#   bit           LED-mask bit toggled by this button (see led.yaml's bit assignments).
+#
+# Optional vars:
+#   window                Response window after the transmit (default: 200ms).
+#   tx_skew               Added for the press-to-transmit delay (default: 250ms; total 450 ms).
+#   disabled_by_default   Hide the counters in HA by default (default: "true").
+# =============================================================================
+
+defaults:
+  monitor_name: "example"
+  button_name: "Pool Button"
+  bit: 0
+  window: 200ms
+  tx_skew: 250ms
+  disabled_by_default: "true"
+
+packages:
+  monitor: !include
+    file: response_monitor_mask.yaml
+    vars:
+      monitor_name: "${monitor_name}"
+      button_name: "${button_name}"
+      mask: "(1UL << ${bit})"
+      window: "${window}"
+      tx_skew: "${tx_skew}"
+      disabled_by_default: "${disabled_by_default}"

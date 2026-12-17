@@ -1,0 +1,15 @@
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+packages:
+  common: !include common.yaml
+
+esp8266:
+  board: esp01_1m
+
+uart:
+  id: pool_uart
+  tx_pin: GPIO4
+  rx_pin: GPIO5
+  baud_rate: 19200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 2

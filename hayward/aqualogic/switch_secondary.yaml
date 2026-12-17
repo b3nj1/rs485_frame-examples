@@ -19,11 +19,10 @@ defaults:
   btn_element_bytes: ${secondary_cmd_element_bytes}
   btn_endian: ${cmd_endian}
 
-# name: is set (not just id:) despite internal: true so internal: true alone already keeps it out of Home
-# Assistant, so the name has no user-visible effect.
+# Internal button id derived from switch_name the same way as in switch.yaml (see there).
 button:
   - platform: rs485_frame
-    id: switch_bit_${bit}_btn
+    id: "btn_${switch_name | lower | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789 ') | join | replace(' ', '_')}"
     name: "${switch_name}"
     rs485_frame_id: pool
     internal: true
@@ -43,8 +42,8 @@ switch:
     optimistic: true
     restore_mode: DISABLED
     turn_on_action:
-      - button.press: switch_bit_${bit}_btn
+      - button.press: "btn_${switch_name | lower | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789 ') | join | replace(' ', '_')}"
     turn_off_action:
-      - button.press: switch_bit_${bit}_btn
+      - button.press: "btn_${switch_name | lower | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789 ') | join | replace(' ', '_')}"
     lambda: |-
       return bool(id(g_led_mask) & (1UL << ${bit}));
