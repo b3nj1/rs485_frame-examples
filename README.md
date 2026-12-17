@@ -2,19 +2,29 @@
 
 Ready-to-flash ESPHome configurations for pool and spa controllers that use DLE-framed RS485 buses
 (Hayward AquaLogic / ProLogic, Jandy AquaLink RS, and similar). Each configuration builds on
-the `rs485_frame` ESPHome component (currently on the
-[staging branch](https://github.com/b3nj1/esphome/tree/rs485_frame); see Status note below).
+the full-feature `rs485_frame` component from the
+[b3nj1/esphome](https://github.com/b3nj1/esphome) fork; see the note below.
 
 You assemble a config for your system by copying one short **device config** and listing the
 equipment you actually have — no hand-editing of decoder C++. If you want to *add* support for a new
 controller or piece of equipment, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Status note
+## This is the `fork` branch (full feature set)
 
-`rs485_frame` is not yet in the ESPHome repository. Each device config includes an
-`external_components` block that pulls it from the
-[staging branch](https://github.com/b3nj1/esphome/tree/rs485_frame). Once it is merged into an
-official ESPHome release, that block goes away.
+`rs485_frame` ships in ESPHome 2026.12.0 and later, but the built-in component is a trimmed core:
+the framing engine and `button` platform only. It has no `sensor`/`text_sensor`/`number`
+platforms, no `discovery`, `sniffer_stats`, `frame_trace` or `response_fields`/response monitor,
+and no `tx.idle_command`.
+
+This branch keeps the full-feature line. Each device config here has an `external_components`
+block that pins a release tag of the [b3nj1/esphome](https://github.com/b3nj1/esphome) fork
+(`github://b3nj1/esphome@vX.Y.Z`); it replaces the built-in component. Configs on this branch
+validate and compile on stock ESPHome 2026.12.1.
+
+**If you only need the built-in component** (no `external_components`, no fork), use the
+[`main` branch](https://github.com/b3nj1/rs485_frame-examples/tree/main) instead. The features
+listed above may return to stock ESPHome later as follow-up pull requests are merged, and `main`
+will pick them up as they land.
 
 ## Hardware
 
