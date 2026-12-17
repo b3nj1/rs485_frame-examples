@@ -12,7 +12,7 @@
 #
 # Sibling to example-device.yaml: same shared boilerplate (substitutions:, esphome:/esp32:/
 # logger:, required bus.yaml, "LED indicators: status" states, "Buttons: status-navigation",
-# the legacy secondary_button block, diagnostics, response_monitor examples), but the
+# the legacy secondary_button block), but the
 # toggle-output entries below wrap switch.yaml / switch_secondary.yaml instead of a separate
 # led.yaml binary_sensor + button.yaml button pair per output — so a toggleable relay
 # (Lights, Filter, AUX 1-14, Valve 3, Valve 4, System Off, Service) shows up in Home
@@ -33,16 +33,12 @@
 #      Settings > Entities once you know which ones apply to you.
 #   4. Add wifi_ssid / wifi_password to your secrets.yaml (remote packages cannot
 #      contain !secret, so wifi/api/ota stay in this file).
-#   5. Flash. Want the periodic diagnostic stats table (frame cadence, unique
-#      payload counts) and/or per-frame raw logging? Uncomment the hayward/aqualogic/diagnostics.yaml line
-#      in the packages.rs485.files list. Its tuning (capture size, how many
-#      frame types/payloads to track, whether to enable frame dump) has defaults built in — to override any
-#      of them, expand that one line into `path:` + `vars:` form, e.g.:
-#        - path: hayward/aqualogic/diagnostics.yaml
-#          vars: { stats_max_unique_payloads: 12, dump_frames_enable: "true" }
-#      See diagnostics.yaml's own header for the full list of vars.
+#   5. Flash. Want per-frame raw logging or a frame counter? See the commented-out
+#      recipe in bus.yaml (`dump_frames: true`, template-sensor frame counter).
 #
-# To update to a newer release, bump packages.rs485.ref to a newer tag. To edit a
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+#
+# Packages track the default branch of the examples repo (no ref: pin). To edit a
 # decoder, copy the package files locally and switch to local !include (see README).
 
 substitutions:
@@ -82,7 +78,7 @@ substitutions:
   display_cols: "20"
 
   # LED-mask bit positions -- single source of truth for every bit, referenced from the
-  # led.yaml (and, where applicable, blink_led.yaml/response_monitor.yaml) include below as
+  # led.yaml (and, where applicable, blink_led.yaml) include below as
   # "${bit_x}", quoted -- unquoted ${...} breaks flow-style vars: { } mappings, see
   # CONTRIBUTING.md's substitution gotchas. Rename any key to match your own equipment
   # label (e.g. bit_blower instead of bit_aux1); only the number matters to the includes
@@ -136,12 +132,6 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
-# Temporary — while rs485_frame is unreleased this tracks the staging branch.
-# Remove this block entirely once rs485_frame ships in an official ESPHome release.
-external_components:
-  - source: github://b3nj1/esphome@v4.7.0
-    components: [rs485_frame]
-
 # UART — Hayward AquaLogic / ProLogic: 19200 baud, 8N2; fixed by protocol.
 uart:
   id: pool_uart
@@ -157,7 +147,6 @@ uart:
 packages:
   rs485:
     url: https://github.com/b3nj1/rs485_frame-examples
-    ref: v4.7.0          # PINNED release tag — bump deliberately to update (see README)
     refresh: 1d
     files:
       # Required package: stays uncommented.
@@ -166,7 +155,6 @@ packages:
       # --- Equipment: uncomment the lines for gear you have, delete the rest. ---
       # - hayward/aqualogic/pump-vsp.yaml        # Variable-speed pump — Status: tested
       # - hayward/aqualogic/heater.yaml          # Gas/heat-pump heater — Status: tested
-      # - hayward/aqualogic/diagnostics.yaml     # Diagnostic stats table + frame dump — Status: tested
 
       # --- LED indicators: status --- rename labels to match your load; remove bits your panel lacks.
       # States with no switch-like counterpart, plus Pool Mode / Spa Mode / Spillover: those three
@@ -320,142 +308,3 @@ packages:
       #     btn_preamble: [0x00, 0x83, 0x01]   # wireless — do not change
       #     btn_postamble: [0x00]
       #     disabled_by_default: "true"
-
-      # -----------------------------------------------------------------------------
-      # Response monitor — live trigger -> response confirmation (advanced, most users
-      # won't need this). Confirms a button press actually took effect by watching for
-      # the expected LED-mask change, and exposes success/fail/timeout counters, an
-      # on_confirmed:/on_failed: automation hook, and an opt-in retry consumer. All
-      # three pieces below are independent and layer on top of each other — uncomment
-      # only as far down as you need.
-      # -----------------------------------------------------------------------------
-      #
-      # Entries below follow the same order as the Switch outputs / status-navigation lists
-      # above. response_monitor_fields.yaml is required by every entry below -- add this ONE
-      # line, no matter how many entries you enable (a second copy silently corrupts it, see
-      # that file's own header). Add it, and whichever specific entries you want, to the
-      # packages.rs485.files list above (anywhere after the corresponding button/switch include)
-      # -- not here.
-      # - path: hayward/aqualogic/response_monitor_fields.yaml
-      #
-      # NOTE: response_monitor.yaml/response_monitor_mask.yaml/response_monitor_display.yaml key
-      # off a button's own name: (trigger.button_name:). switch.yaml's/switch_secondary.yaml's
-      # internal button (used by the Switch outputs section above) carries name: "${switch_name}"
-      # for exactly this reason -- internal: true already keeps it out of Home Assistant, so the
-      # name has no user-visible effect, but it does give response_monitor a button_name to match
-      # (e.g. "Filter" below resolves to the Filter switch's internal button). Entries below are
-      # unmodified from example-device.yaml -- same button_name labels, same bits.
-      #
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "filter", button_name: "Filter", bit: "${bit_filter}" }
-      #
-      # Pool Spa Mode: the protocol supports a 3-way cycle (Pool / Spa / Spillover), not just the
-      # 2-way Pool/Spa most systems have; only two of the three bits flip on any given press, so
-      # the mask covers all three to catch a press regardless of which pair moved. Needs
-      # response_monitor_mask.yaml, not response_monitor.yaml -- bit: only expresses one bit.
-      # - path: hayward/aqualogic/response_monitor_mask.yaml
-      #   vars: { monitor_name: "pool_spa_mode", button_name: "Pool Spa Mode", mask: 0x8018 }
-      #
-      # Menu/Left/Right are unconditionally reliable; Plus/Minus confirmation is best-effort (see
-      # response_monitor_display.yaml's header for the blink-gating caveat).
-      # - path: hayward/aqualogic/response_monitor_display.yaml
-      #   vars: { monitor_name: "plus", button_name: "Plus" }
-      # - path: hayward/aqualogic/response_monitor_display.yaml
-      #   vars: { monitor_name: "minus", button_name: "Minus" }
-      # - path: hayward/aqualogic/response_monitor_display.yaml
-      #   vars: { monitor_name: "menu", button_name: "Menu" }
-      # - path: hayward/aqualogic/response_monitor_display.yaml
-      #   vars: { monitor_name: "right", button_name: "Right" }
-      # - path: hayward/aqualogic/response_monitor_display.yaml
-      #   vars: { monitor_name: "left", button_name: "Left" }
-      #
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "lights", button_name: "Lights", bit: "${bit_lights}" }
-      #
-      # Service: checks only the Service LED bit turning on. Service mode is a safety mode, so
-      # other equipment (Filter included) may switch off as an expected side effect of the same
-      # press -- that's normal, not a false result, and isn't part of what this entry checks.
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "service", button_name: "Service", bit: "${bit_service}" }
-      #
-      # System Off (wireless): no example yet -- captures show it toggling two bits together
-      # (System Off plus, unexpectedly, Filter) but from too few presses to commit a mask value.
-      # Confirm against your own bus, then add an entry via response_monitor_mask.yaml.
-      #
-      # AUX 1-14 and Valve 3/4 each map 1:1 to their own led.yaml bit.
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux1", button_name: "AUX 1", bit: "${bit_aux1}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux2", button_name: "AUX 2", bit: "${bit_aux2}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux3", button_name: "AUX 3", bit: "${bit_aux3}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux4", button_name: "AUX 4", bit: "${bit_aux4}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux5", button_name: "AUX 5", bit: "${bit_aux5}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux6", button_name: "AUX 6", bit: "${bit_aux6}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux7", button_name: "AUX 7", bit: "${bit_aux7}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux8", button_name: "AUX 8", bit: "${bit_aux8}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux9", button_name: "AUX 9", bit: "${bit_aux9}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux10", button_name: "AUX 10", bit: "${bit_aux10}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux11", button_name: "AUX 11", bit: "${bit_aux11}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux12", button_name: "AUX 12", bit: "${bit_aux12}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux13", button_name: "AUX 13", bit: "${bit_aux13}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "aux14", button_name: "AUX 14", bit: "${bit_aux14}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "valve3", button_name: "Valve 3", bit: "${bit_valve3}" }
-      # - path: hayward/aqualogic/response_monitor.yaml
-      #   vars: { monitor_name: "valve4", button_name: "Valve 4", bit: "${bit_valve4}" }
-
-
-# --- on_confirmed:/on_failed: automation triggers. ---
-# NOTE: response_monitor: is list-valued, and ESPHome's package/!extend merge
-# concatenates lists rather than matching entries by name: (same reason response_fields:
-# and on_frame: entries must not be declared twice -- see CONTRIBUTING.md). So this can't
-# "patch" the lights_confirm entry response_monitor.yaml already declares above -- it has
-# to be a fully self-contained SECOND entry (own trigger:/window:/signature:, distinct
-# name:) that watches the same button in parallel, purely to run these actions. It
-# creates no sensors of its own -- those still come from the lights_confirm entry above.
-# on_failed: also demonstrates rs485_frame.dump_frame_trace -- requires a
-# frame_trace: block on the hub (see diagnostics.yaml's own placeholder) to log
-# what was actually on the wire around the failed confirmation.
-# rs485_frame:
-#   - id: !extend pool
-#     response_monitor:
-#       - name: lights_confirm_actions
-#         trigger:
-#           button_name: "Lights"
-#         window: 200ms
-#         signature:
-#           - field: led_mask_01_02
-#             type: changed
-#             bit: "${bit_lights}"
-#         on_confirmed:
-#           - logger.log: "Lights button confirmed"
-#         on_failed:
-#           - logger.log: "Lights button did not confirm"
-#           - rs485_frame.dump_frame_trace: pool
-#
-# --- Optional retry consumer, default-off. ---
-# Not yet available in a released rs485_frame version — placeholder syntax,
-# subject to change; confirm against the current component docs before use.
-# WARNING: absence of confirmation does not prove the original press was lost —
-# a retry can double-actuate (e.g. toggle Lights back off) if the response was
-# simply delayed rather than dropped. Understand that risk before enabling.
-# rs485_frame:
-#   - id: !extend pool
-#     response_monitor:
-#       - name: lights_confirm
-#         retry:
-#           enable: false   # opt-in; leave false unless you accept the double-actuation risk above
-#           max_attempts: 1
-#

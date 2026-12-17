@@ -455,20 +455,29 @@ sensor:
     filters:
       - throttle: 10s
 
-  # Diagnostic counters from the rs485_frame sensor platform. state_class,
-  # unit_of_measurement, and entity_category (diagnostic) are filled in
-  # automatically per decode value.
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "CRC Failures"
-    decode: crc_failures
-
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Discarded Frames"
-    decode: discarded_frames
-
-  - platform: rs485_frame
-    rs485_frame_id: pool
-    name: "Command Drops"
-    decode: command_drops
+# --- Optional: frame counter / per-frame logging (commented out) ---
+# The stock component has no diagnostic sensor platforms. For a simple count of validated frames,
+# bump a global from an on_frame handler with `frame_type: []` (matches every frame) and expose it
+# as a template sensor. Uncomment, and add these to the existing globals:/sensor: sections:
+#
+# globals:
+#   - id: g_frames_all
+#     type: uint32_t
+#     initial_value: "0"
+#
+# rs485_frame:
+#   - id: !extend pool
+#     on_frame:
+#       - frame_type: []
+#         then:
+#           - lambda: id(g_frames_all)++;
+#
+# sensor:
+#   - platform: template
+#     name: "Frames All"
+#     lambda: return id(g_frames_all);
+#     update_interval: 10s
+#     accuracy_decimals: 0
+#     state_class: total_increasing
+#
+# For per-frame raw logging, set `dump_frames: true` on the rs485_frame hub.
