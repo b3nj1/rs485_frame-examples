@@ -4,7 +4,8 @@
 # Role:        package (optional)
 # Status:      tested-on-hardware
 # Tested on:   Hayward AquaLogic / ProLogic with variable-speed pump; ESP32-S3;
-#              ESPHome 2026.6.0-dev; rs485_frame @ github://b3nj1/esphome@v3.0.2
+#              hardware-tested with the pre-upstream component (github://b3nj1/esphome@v3.0.2,
+#              ESPHome 2026.6.0-dev); config+compile checked on stock ESPHome 2026.12.1
 # Bus:         19200 baud, 8N2  (see bus.yaml)
 # Owns frames: [0x0c,0x01] commanded speed; [0x00,0x0c] pump power report
 # Offsets:     payload-relative — payload[0..1] = frame_type, data starts at payload[2]

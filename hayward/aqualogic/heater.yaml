@@ -4,7 +4,8 @@
 # Role:        package (optional)
 # Status:      tested-on-hardware
 # Tested on:   Hayward AquaLogic / ProLogic with gas/heat-pump heater; ESP32-S3;
-#              ESPHome 2026.6.0-dev; rs485_frame @ github://b3nj1/esphome@v3.0.2
+#              hardware-tested with the pre-upstream component (github://b3nj1/esphome@v3.0.2,
+#              ESPHome 2026.6.0-dev); config+compile checked on stock ESPHome 2026.12.1
 # Bus:         19200 baud, 8N2  (see bus.yaml)
 # Owns frames: [0x01,0x02] bit 0 (heater active LED); [0x01,0x03]/[0x04,0x0A] heater-mode latch
 # Offsets:     payload-relative — payload[0..1] = frame_type, data starts at payload[2]
