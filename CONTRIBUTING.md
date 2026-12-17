@@ -318,13 +318,14 @@ own lambda code can reference it via `id(...)`, same as an entity id/name).
 
 ## 9. `external_components` / staging ref
 
-`rs485_frame` is not yet in an ESPHome release. The `external_components` block (pointing at the
-staging branch) lives **once, in the flashable file** — the device config (`example-device.yaml`,
-`example-passive.yaml`, `example-allbutton.yaml`) or a device config with no remote packages
-(`generic/*.yaml`). `bus.yaml` is never flashed directly — it is package content pulled in via a
+On this `fork` branch the `external_components` block pins a release tag of the `b3nj1/esphome`
+fork, which replaces the trimmed `rs485_frame` built into ESPHome 2026.12.0+. It lives **once, in
+the flashable file** — the device config (`example-device.yaml`, `example-passive.yaml`,
+`example-allbutton.yaml`) or a device config with no remote packages (`generic/*.yaml`). `bus.yaml` is never flashed directly — it is package content pulled in via a
 device config's `packages.files:` list, which is its real distinguishing trait — so it never carries
-this block, and neither does any package. Remove the block entirely once `rs485_frame` ships in an
-official ESPHome release.
+this block, and neither does any package. Do not remove it on this branch: without it a config gets
+the built-in core, which lacks the sensor platforms, discovery, sniffer and response monitor used
+here. Examples for the built-in component live on `main`.
 
 ## 10. UNTESTED policy
 
