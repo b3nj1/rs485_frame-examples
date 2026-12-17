@@ -8,6 +8,13 @@ You assemble a config for your system by copying one short **device config** and
 equipment you actually have — no hand-editing of decoder C++. If you want to *add* support for a new
 controller or piece of equipment, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Branches
+
+| Branch | For | |
+|---|---|---|
+| [`main`](https://github.com/b3nj1/rs485_frame-examples/tree/main) | Stock ESPHome 2026.12.0+ (built-in `rs485_frame` component, no `external_components`) | **you are here** |
+| [`fork`](https://github.com/b3nj1/rs485_frame-examples/tree/fork) | Full feature set (diagnostics, response monitor, discovery, sniffer, Jandy AllButton) via `github://b3nj1/esphome@vX` tags | |
+
 ## Requirements: stock ESPHome
 
 This is the `main` branch: examples for the `rs485_frame` component **as shipped in stock ESPHome
@@ -25,7 +32,7 @@ action). Features it does not have are listed below; each is still available on 
 |---|---|---|
 | Diagnostics package (`sniffer_stats`, `frame_trace`) | `dump_frames: true` on the hub for per-frame logs | `fork` branch |
 | Response monitor (`response_monitor*.yaml`, `on_confirmed` / `on_failed` button triggers) | None yet | `fork` branch |
-| Diagnostic counters (CRC failures, discarded frames, command drops, …) | Template-sensor frame counter via `on_frame` with `frame_type: []` (commented recipe in `bus.yaml` and the skeletons) | `fork` branch |
+| Diagnostic counters (CRC failures, discarded frames, command drops, …) | Template-sensor frame counter via `on_frame` with `frame_type: []` (commented recipe in the Hayward `example-device*.yaml` files, `skeletons/profile.yaml` and `generic/skeleton.yaml`) | `fork` branch |
 | Jandy AllButton emulator (needs `tx.idle_command`) | None; passive monitoring (`example-passive.yaml`) remains | `fork` branch |
 | Discovery (`generic/discovery.yaml`) | `dump_frames: true`, then analyze offline with `tools/discovery_capture.py` | `fork` branch |
 | Sniffer (`generic/sniffer.yaml`, `sniffer_stats`) | `dump_frames: true`, then `tools/discovery_capture.py` | `fork` branch |
