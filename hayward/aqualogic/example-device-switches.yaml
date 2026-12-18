@@ -403,7 +403,9 @@ packages:
 # --- Optional: response monitor hooks (commented out) ---
 # Each response monitor above declares two empty scripts, <monitor_name>_on_confirmed and
 # <monitor_name>_on_failed, run when a press is confirmed or fails/times out. Add actions with
-# !extend (the actions you list are appended). Example for the "lights" monitor:
+# !extend (the actions you list are appended). More recipes (Home Assistant notify, menu walks
+# that stop on a lost press, retry, frame trace), side by side with the fork branch, are in
+# hayward/aqualogic/response_monitor.md. Example for the "lights" monitor:
 #
 # script:
 #   - id: !extend lights_on_confirmed

@@ -19,6 +19,9 @@ line continues on the `fork` branch.
 
 - **`hayward/aqualogic/response_monitor{,_mask,_display,_fields}.yaml`**: YAML-only response monitor with
   the same include paths, vars and counter sensors as the `fork` branch. Window is armed at the button press.
+- **`hayward/aqualogic/response_monitor.md`**: side-by-side `fork` vs. `main` recipes (hooks, Home Assistant
+  notify, menu walks that stop on a lost press, capped retry, frame trace), compiled by
+  `hayward/aqualogic/tests/response_monitor/cookbook.esp32-idf.yaml`.
 - **`button.yaml` / `secondary_button.yaml`** give each button an id derived from `button_name` (lowercased,
   characters other than letters, digits and spaces dropped, spaces -> `_`, prefixed `btn_`) so optional
   packages can attach to it. `"Pool Button (Secondary)"` becomes `btn_pool_button_secondary`.
