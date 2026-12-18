@@ -10,7 +10,7 @@ There are two implementations, declared the same way:
 | | `fork` branch | `main` branch (this one) |
 |---|---|---|
 | Component | `external_components: github://b3nj1/esphome@vX` (component-level `response_monitor:`) | stock `rs485_frame` in ESPHome 2026.12+, no `external_components` |
-| Monitor packages | `response_monitor_fields.yaml` + `response_monitor.yaml` / `_mask.yaml` / `_display.yaml` | **same file names, same vars**, implemented in YAML (globals, scripts, template sensors, `on_frame` lambdas) — **DRAFT** |
+| Monitor packages | `response_monitor_fields.yaml` + `response_monitor.yaml` / `_mask.yaml` / `_display.yaml` | **same file names, same vars**, implemented in YAML (globals, scripts, template sensors, `on_frame` lambdas), tested on a Hayward AquaLogic |
 | Counters in Home Assistant | `<Button> Confirm Success/Fail/Timeout` | **same names**, so the same entity ids |
 | Window opens at | the actual wire transmit | the button press; `window` + `tx_skew` (default 200 ms + 250 ms) covers the queue delay |
 | Hooks | `on_confirmed:` / `on_failed:` on a `response_monitor:` entry | `<monitor_name>_on_confirmed` / `_on_failed` scripts, extended with `!extend` |
