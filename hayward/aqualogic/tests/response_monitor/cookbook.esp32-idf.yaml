@@ -1,0 +1,207 @@
+# Last tested against ESPHome 2026.12.1 (stock rs485_frame component, no external_components).
+# Compile harness for the recipes in ../../response_monitor.md (hooks, Home Assistant notify,
+# menu walk that stops on a lost press, capped retry, YAML frame trace). Not a user-facing
+# example: the walk and the retry recipes are combined here only so one build covers both;
+# the doc says not to combine them on a real device.
+substitutions:
+  name: rs485-frame-rm-cookbook
+  cmd_preamble: [0x00, 0x83, 0x01]
+  cmd_postamble: [0x00]
+  cmd_element_bytes: "1"
+  cmd_endian: "big"
+  secondary_cmd_preamble: [0x00, 0x02]
+  secondary_cmd_postamble: []
+  secondary_cmd_element_bytes: "1"
+  bit_lights: 6
+
+esphome:
+  name: ${name}
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+logger:
+api:
+wifi:
+  ssid: "test"
+  password: "testtesttest"
+uart:
+  - id: pool_uart
+    tx_pin: GPIO17
+    rx_pin: GPIO16
+    baud_rate: 19200
+    stop_bits: 2
+
+packages:
+  bus: !include ../../bus.yaml
+  btn_lights: !include
+    file: ../../button.yaml
+    vars: { button_name: "Lights", button_command: [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00] }
+  btn_menu: !include
+    file: ../../button.yaml
+    vars: { button_name: "Menu", button_command: [0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00] }
+  btn_right: !include
+    file: ../../button.yaml
+    vars: { button_name: "Right", button_command: [0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00] }
+  sw_lights: !include
+    file: ../../switch.yaml
+    vars: { switch_name: "LightSwitch", bit: "${bit_lights}", switch_command: [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00] }
+  rm_fields: !include ../../response_monitor_fields.yaml
+  rm_lights: !include
+    file: ../../response_monitor.yaml
+    vars: { monitor_name: "lights", button_name: "Lights", bit: "${bit_lights}" }
+  rm_lightswitch: !include
+    file: ../../response_monitor.yaml
+    vars: { monitor_name: "lightswitch", button_name: "LightSwitch", bit: "${bit_lights}" }
+  rm_menu: !include
+    file: ../../response_monitor_display.yaml
+    vars: { monitor_name: "menu", button_name: "Menu" }
+  rm_right: !include
+    file: ../../response_monitor_display.yaml
+    vars: { monitor_name: "right", button_name: "Right", window: 300ms }
+
+# ---- Recipe: log + notify HA ----
+script:
+  - id: !extend lights_on_confirmed
+    then:
+      - logger.log: "Lights button confirmed"
+  - id: !extend lights_on_failed
+    then:
+      - logger.log:
+          level: WARN
+          format: "Lights button did not confirm"
+      - homeassistant.event:
+          event: esphome.pool_press_failed
+          data:
+            button: Lights
+      - homeassistant.action:
+          action: persistent_notification.create
+          data:
+            title: Pool controller
+            message: The Lights press was not confirmed by the panel.
+      - script.execute: dump_trace
+
+# ---- Recipe: confirm-then-next menu walk (ESPHome side) ----
+  - id: !extend menu_on_confirmed
+    then:
+      - lambda: id(walk_step) = 1;
+  - id: !extend menu_on_failed
+    then:
+      - lambda: id(walk_step) = 2;
+  - id: !extend right_on_confirmed
+    then:
+      - lambda: id(walk_step) = 1;
+  - id: !extend right_on_failed
+    then:
+      - lambda: id(walk_step) = 2;
+
+  - id: dump_trace
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          const size_t slots = id(tr_len).size();
+          for (size_t k = 0; k < slots; k++) {
+            size_t i = (id(tr_head) + k) % slots;
+            if (id(tr_len)[i] == 0) continue;
+            char hex[2 * 24 + 1];
+            for (size_t b = 0; b < id(tr_len)[i]; b++)
+              snprintf(hex + 2 * b, 3, "%02X", id(tr_data)[i][b]);
+            ESP_LOGI("frame_trace", "-%5u ms RX %s", (unsigned) (now - id(tr_ms)[i]), hex);
+          }
+
+  - id: walk_press
+    mode: single
+    parameters:
+      which: int
+    then:
+      - lambda: id(walk_step) = 0;
+      - if:
+          condition:
+            lambda: return which == 0;
+          then:
+            - button.press: btn_menu
+          else:
+            - button.press: btn_right
+      - wait_until:
+          condition:
+            lambda: return id(walk_step) != 0;
+          timeout: 2s
+
+  - id: menu_walk
+    mode: single
+    then:
+      - script.execute: { id: walk_press, which: 0 }
+      - script.wait: walk_press
+      - if:
+          condition:
+            lambda: return id(walk_step) != 1;
+          then:
+            - logger.log: { level: WARN, format: "Menu press lost; walk stopped" }
+            - script.stop: menu_walk
+      - repeat:
+          count: 8
+          then:
+            - script.execute: { id: walk_press, which: 1 }
+            - script.wait: walk_press
+            - if:
+                condition:
+                  lambda: return id(walk_step) != 1;
+                then:
+                  - logger.log: { level: WARN, format: "Right press lost; walk stopped" }
+                  - script.stop: menu_walk
+            - logger.log:
+                format: "Row 1: %s"
+                args: [ 'id(display_row1).state.c_str()' ]
+      - logger.log: "Menu walk complete"
+
+# ---- Recipe: capped retry (navigation keys only) ----
+  - id: !extend right_on_failed
+    then:
+      - if:
+          condition:
+            lambda: return id(right_retries) < 1;
+          then:
+            - lambda: id(right_retries)++;
+            - logger.log: "Right not confirmed; retrying once"
+            - button.press: btn_right
+          else:
+            - lambda: id(right_retries) = 0;
+  - id: !extend right_on_confirmed
+    then:
+      - lambda: id(right_retries) = 0;
+
+globals:
+  - id: walk_step
+    type: uint8_t
+    initial_value: "0"
+  - id: right_retries
+    type: uint8_t
+    initial_value: "0"
+  - id: tr_data
+    type: std::array<std::array<uint8_t, 24>, 16>
+  - id: tr_len
+    type: std::array<uint8_t, 16>
+  - id: tr_ms
+    type: std::array<uint32_t, 16>
+  - id: tr_head
+    type: uint8_t
+    initial_value: "0"
+
+rs485_frame:
+  - id: !extend pool
+    on_frame:
+      - frame_type: []
+        then:
+          - lambda: |-
+              uint8_t i = id(tr_head);
+              size_t n = std::min(payload.size(), id(tr_data)[i].size());
+              memcpy(id(tr_data)[i].data(), payload.data(), n);
+              id(tr_len)[i] = n;
+              id(tr_ms)[i] = millis();
+              id(tr_head) = (i + 1) % id(tr_len).size();
+
+button:
+  - platform: template
+    name: "Walk Settings Menu"
+    on_press:
+      - script.execute: menu_walk
