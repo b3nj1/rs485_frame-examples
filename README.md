@@ -13,7 +13,7 @@ controller or piece of equipment, see [CONTRIBUTING.md](CONTRIBUTING.md).
 | Branch | For | |
 |---|---|---|
 | [`main`](https://github.com/b3nj1/rs485_frame-examples/tree/main) | Stock ESPHome 2026.12.0+ (built-in `rs485_frame` component, no `external_components`) | **you are here** |
-| [`fork`](https://github.com/b3nj1/rs485_frame-examples/tree/fork) | Full feature set (diagnostics, response monitor, discovery, sniffer, Jandy AllButton) via `github://b3nj1/esphome@vX` tags | |
+| [`fork`](https://github.com/b3nj1/rs485_frame-examples/tree/fork) | Full feature set (diagnostic counters, frame trace, discovery, sniffer, Jandy AllButton, transmit-armed response monitor) via `github://b3nj1/esphome@vX` tags | |
 
 ## Requirements: stock ESPHome
 
@@ -21,24 +21,40 @@ This is the `main` branch: examples for the `rs485_frame` component **as shipped
 2026.12.0 or later** (last tested against **ESPHome 2026.12.1**). There is no `external_components`
 block and nothing to install beyond ESPHome itself.
 
-The built-in component is a trimmed core (framing engine, `button` platform, `rs485_frame.send_frame`
-action). Features it does not have are listed below; each is still available on the
+The built-in component is a trimmed core: the framing engine, the `button` platform and the
+`rs485_frame.send_frame` action. This branch rebuilds most of the rest in YAML. The table below
+shows how close each feature comes to the
 [`fork` branch](https://github.com/b3nj1/rs485_frame-examples/tree/fork), whose configs pin the full-feature
 [b3nj1/esphome](https://github.com/b3nj1/esphome) fork via `external_components`.
 
-### Features not in stock ESPHome
+### Feature differences from the `fork` branch
 
-| Removed feature | Workaround on this branch | Where it lives |
+In short: for Hayward AquaLogic / ProLogic, `main` does nearly everything the fork does. The real
+gaps are the Jandy AllButton emulator, live discovery and sniffing, and bus-health counters.
+
+- **Same**: works the same way on both branches.
+- **Close**: done in YAML on this branch, with the differences listed.
+- **Fork only**: no YAML equivalent. Use the `fork` branch if you need it.
+
+<!-- Keep this table current: update a row when a fork feature gains a YAML version here, or when
+     the built-in component changes. -->
+
+| Feature | `main` | How it is done on `main` / what differs |
 |---|---|---|
-| Diagnostics package (`sniffer_stats`, `frame_trace`) | `dump_frames: true` on the hub for per-frame logs | `fork` branch |
-| Response monitor (`response_monitor*.yaml`, `on_confirmed` / `on_failed` button triggers) | DRAFT YAML-only `hayward/aqualogic/response_monitor*.yaml` (same includes and counters as the `fork` branch; press-armed window, `on_confirmed`/`on_failed` via `!extend`-able scripts; see the file headers for differences; side-by-side `fork`/`main` recipes in [`hayward/aqualogic/response_monitor.md`](hayward/aqualogic/response_monitor.md)) | `fork` branch (exact TX-armed window) |
-| Diagnostic counters (CRC failures, discarded frames, command drops, …) | Template-sensor frame counter via `on_frame` with `frame_type: []` (commented recipe in the Hayward `example-device*.yaml` files, `skeletons/profile.yaml` and `generic/skeleton.yaml`) | `fork` branch |
-| Jandy AllButton emulator (needs `tx.idle_command`) | None; passive monitoring (`example-passive.yaml`) remains | `fork` branch |
-| Discovery (`generic/discovery.yaml`) | `dump_frames: true`, then analyze offline with `tools/discovery_capture.py` | `fork` branch |
-| Sniffer (`generic/sniffer.yaml`, `sniffer_stats`) | `dump_frames: true`, then `tools/discovery_capture.py` | `fork` branch |
-| `number` platform | A template `number` that calls `rs485_frame.send_frame` | `fork` branch |
+| Buttons, switches, `rs485_frame.send_frame`, button `value:` / `command_format` | **Same** | Built in. |
+| Decoders (LEDs, display rows, sensors) | **Same** | `on_frame` lambdas and template entities in the packages, as on the fork. |
+| `number` platform | **Same** | A template `number` that calls `rs485_frame.send_frame`. |
+| Retry of a lost press | **Same** | Neither branch has it built in. Both can retry from a failure hook ([recipe](hayward/aqualogic/response_monitor.md#7-retry-a-lost-press-navigation-keys-only)). |
+| Response monitor (`response_monitor*.yaml`, confirm Success / Fail / Timeout counters) | **Close** | YAML packages with the same include paths, vars and counter names, tested on a Hayward AquaLogic. The window opens at the button press (plus `tx_skew`), not at the actual transmit. Only presses of the monitored button open it, so a `send_frame` from another automation does not. There are no `masked_int` / `text_enum` / `changed_gated` signatures and no not-applicable / orphan counters. Don't monitor on a `sniffer_only` hub. Extra on `main`: `compare_blink` ignores the display blink bit. Details: [`response_monitor.md`](hayward/aqualogic/response_monitor.md) section 9. |
+| `on_confirmed` / `on_failed` hooks | **Close** | `<monitor_name>_on_confirmed` / `_on_failed` scripts, extended with `!extend` instead of a second `response_monitor:` entry ([recipes](hayward/aqualogic/response_monitor.md)). |
+| Frame trace (`frame_trace`, `dump_frame_trace`) | **Close** | A YAML ring buffer ([recipe](hayward/aqualogic/response_monitor.md#8-see-what-was-on-the-bus-when-a-press-failed)) holds recent **received, CRC-valid** frames only. The fork also records transmitted and rejected frames. `dump_frames: true` logs every received and transmitted frame. |
+| Frames-received counter | **Close** | Template sensor counted from `on_frame` with `frame_type: []` (commented recipe in the Hayward `example-device*.yaml` files, `skeletons/profile.yaml` and `generic/skeleton.yaml`). |
+| Bus-health counters (CRC failures, discarded frames, command drops, queue depth) | **Fork only** | `on_frame` sees only frames that passed CRC, and the TX queue is not visible to YAML. |
+| Discovery (`generic/discovery.yaml`) | **Fork only** | Offline instead: `dump_frames: true`, then `tools/discovery_capture.py`. |
+| Sniffer (`generic/sniffer.yaml`, `sniffer_stats`) | **Fork only** | Offline instead: `dump_frames: true`, then `tools/discovery_capture.py`. |
+| Jandy AllButton emulator (needs `tx.idle_command`) | **Fork only** | None. Passive monitoring (`example-passive.yaml`) works on `main`. |
 
-Lambda API differences from the fork: the `on_frame` payload is a `std::span<const uint8_t>` (copy
+**Porting custom lambdas from the fork:** the `on_frame` payload is a `std::span<const uint8_t>` (copy
 with `std::vector<uint8_t>(payload.begin(), payload.end())` if you need to keep it), `on_frame` is
 synchronous-only (no `delay:` / `wait_until:` — hand a payload copy to a `script`), and the
 `queue_command_*` / `get_*` hub methods are removed. The `rs485_frame.send_frame` action and button
